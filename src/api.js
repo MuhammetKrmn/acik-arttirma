@@ -44,6 +44,15 @@ async function request(path, { method = 'GET', token, body } = {}) {
 }
 
 export const api = {
+  /** Sunucu ayakta mı? (Uyuyorsa bu istek onu uyandırır.) true / false döner, hata fırlatmaz. */
+  health: async () => {
+    try {
+      const res = await fetch(`${API_BASE}/actuator/health`, { signal: AbortSignal.timeout(5000) });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  },
   /** { userId, username, playerToken } */
   guestLogin: (username) => request('/api/guests', { method: 'POST', body: { username } }),
   /** Açık odaya sokar, yoksa oda kurar. RoomView döner. */
