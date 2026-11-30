@@ -4,8 +4,9 @@ import com.acikarttirma.model.enums.RoomStatus;
 import java.util.List;
 
 /**
- * Lobinin anlık durumu: kim odada, kim hazır, oyun ne zaman kendiliğinden başlayacak.
- * countdownDeadlineMs oda dolana kadar null'dur. Kalan süre = countdownDeadlineMs - serverNowMs.
+ * Lobinin anlık durumu: kim odada, kim hazır, kimin bağlantısı koptu, oyun ne zaman kendiliğinden başlayacak.
+ * countdownDeadlineMs oda dolana kadar ve geri sayım durduğunda null'dur. Kalan süre = countdownDeadlineMs - serverNowMs.
+ * countdownPaused: oda dolu ama bağlantısı kopan biri var, geri sayım o dönene ya da çıkarılana kadar bekliyor.
  */
 public record LobbyView(
         Long roomId,
@@ -14,8 +15,14 @@ public record LobbyView(
         int startingBudget,
         List<LobbyPlayer> players,
         Long countdownDeadlineMs,
+        boolean countdownPaused,
         long serverNowMs) {
 
-    public record LobbyPlayer(Long roomPlayerId, Long userId, int seatNumber, String username, boolean ready) {
+    /**
+     * connected: false ise bağlantısı koptu. disconnectDeadlineMs: bu ana kadar dönmezse lobiden çıkarılır
+     * (bağlıysa null). Kalan süre = disconnectDeadlineMs - serverNowMs.
+     */
+    public record LobbyPlayer(Long roomPlayerId, Long userId, int seatNumber, String username, boolean ready,
+                              boolean connected, Long disconnectDeadlineMs) {
     }
 }
