@@ -1,5 +1,7 @@
-# dev profili: şemaya ek olarak sahte geliştirme verisi (db/dev) yüklenir.
-# Çalıştırma: .\mvnw spring-boot:run "-Dspring-boot.run.profiles=dev"
+# dev profili: semaya ek olarak sahte gelistirme verisi (db/dev) yuklenir.
+# out-of-order: V900 uygulanmisken sonradan gelen V8, V9... da uygulanabilsin (sadece dev).
+# Calistirma: .\mvnw spring-boot:run "-Dspring-boot.run.profiles=dev"
 spring:
   flyway:
     locations: classpath:db/migration,classpath:db/dev
+    out-of-order: true
