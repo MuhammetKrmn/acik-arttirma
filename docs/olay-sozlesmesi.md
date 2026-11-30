@@ -31,7 +31,9 @@ Mevkiler: `GK, LB, CB, RB, CDM, CM, CAM, LW, ST, RW` (CB_1 ve CB_2 ikisi de CB m
 
 | Uç | İstek | Başarılı cevap |
 | --- | --- | --- |
-| `POST /api/guests` | gövde: `{ "username": "Kursat" }` (2-20 karakter, JSON) | 201 `{ "userId", "username", "playerToken" }` |
+| `POST /api/guests` | gövde: `{ "username": "Kursat" }` (2-20 karakter, boşluklar kırpılır). Ad tekil değil | 201 `{ "userId", "username", "playerToken" }` |
+| `GET /api/guests/me` | başlık: `X-Player-Token` | 200 `{ "userId", "username", "guest" }` (playerToken dönmez). Anahtar geçersizse 401 `TOKEN_INVALID` |
+| `PATCH /api/guests/me` | başlık: `X-Player-Token`, gövde: `{ "username": "muho" }` (2-20 karakter) | 200 `{ "userId", "username", "guest" }`. Hesap (userId, playerToken) aynı kalır |
 | `POST /api/rooms` | başlık: `X-Player-Token`. Gövde gerekmez (isteğe bağlı `{ "seed": 123 }` hata ayıklama içindir) | 201 `RoomView` (durum `LOBBY`) |
 | `GET /api/rooms` | - | 200 katılıma açık (`LOBBY`) odaların `RoomView` listesi |
 | `POST /api/rooms/{roomId}/join` | başlık: `X-Player-Token` | 200 `RoomView`. 3. oyuncu girince durum `SETUP` olur |
@@ -41,6 +43,13 @@ Mevkiler: `GK, LB, CB, RB, CDM, CM, CAM, LW, ST, RW` (CB_1 ve CB_2 ikisi de CB m
 | `GET /api/rooms/{roomId}/result` | - | 200 `GameResultView` (oyun bitince). Bitmediyse 409 `GAME_NOT_FINISHED` |
 
 Lobi uçları (`quick-join`, `lobby`, `ready`) için bölüm 9'a bak.
+
+### Misafir hesabı (F11a)
+
+- Misafir hesabı kalıcıdır: kimlik `userId` + `playerToken`, kullanıcı adı sadece görünen addır ve **tekil değildir** (aynı odada aynı ad olabilir).
+- İstemci `playerToken`'ı saklar (`session.js`). Açılışta `GET /api/guests/me` ile doğrular: 200 gelirse menüye geçer (gelen `username` ile oturumu günceller), 401 gelirse oturumu silip giriş ekranını gösterir.
+- "İsmini değiştir": `PATCH /api/guests/me`. Oturumdaki `username` cevaptaki değerle güncellenir.
+- v2'de aynı hesap kayıtlı hesaba dönüşecek (`guest: false`); kayıtlı kullanıcı adları tekil olacak.
 
 ### RoomView
 
@@ -86,6 +95,7 @@ Lobi uçları (`quick-join`, `lobby`, `ready`) için bölüm 9'a bak.
 | HTTP | code | Ne zaman |
 | --- | --- | --- |
 | 400 | `VALIDATION_ERROR` | Gövde var ama alan geçersiz (ör. kullanıcı adı 2-20 karakter değil) |
+| 400 | `INVALID_USERNAME` | Kullanıcı adı boşluklar kırpıldıktan sonra 2-20 karakter değil |
 | 401 | `TOKEN_REQUIRED` / `TOKEN_INVALID` | `X-Player-Token` yok veya geçersiz |
 | 403 | `NOT_IN_ROOM` | Odanın oyuncusu değilsin |
 | 404 | `ROOM_NOT_FOUND` / `GAME_NOT_STARTED` | Oda yok / oyun başlamadı |
