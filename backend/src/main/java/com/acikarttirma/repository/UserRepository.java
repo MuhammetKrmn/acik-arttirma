@@ -4,11 +4,11 @@ import com.acikarttirma.model.User;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+/**
+ * Kullanıcı kimliği player_token ile belirlenir. Kullanıcı adı tekil değildir
+ * (V9), bu yüzden ada göre arama metodu yoktur.
+ */
 public interface UserRepository extends JpaRepository<User, Long> {
-
-    Optional<User> findByUsername(String username);
-
-    boolean existsByUsername(String username);
 
     Optional<User> findByPlayerToken(String playerToken);
 }
