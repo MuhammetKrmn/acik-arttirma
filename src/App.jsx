@@ -98,7 +98,7 @@ export default function App() {
   }
 
   if (screen === 'lobby' && room) {
-    return <Lobby session={session} room={room} onGameStarted={handleGameStarted} />;
+        return <Lobby session={session} room={room} onGameStarted={handleGameStarted} onLeave={goMenu} />;
   }
   if (screen === 'arena' && room) {
     return <DraftArena session={session} roomId={room.roomId} onFinished={handleFinished} />;
