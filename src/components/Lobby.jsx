@@ -19,7 +19,7 @@ function fromRoom(room) {
 
 // Lobi. Oyuncu listesi, hazır durumları ve sayaç sunucudan gelir (lobby_updated).
 // Oyunu sunucu başlatır: herkes hazır olunca ya da sayaç bitince game_started gelir.
-export default function Lobby({ session, room, onGameStarted }) {
+export default function Lobby({ session, room, onGameStarted, onLeave }) {
   const roomId = room.roomId;
   const [lobby, setLobby] = useState(() => fromRoom(room));
   const [deadlineLocal, setDeadlineLocal] = useState(null);
@@ -127,6 +127,13 @@ export default function Lobby({ session, room, onGameStarted }) {
             <span className="text-slate-400 font-bold uppercase text-sm">Oda Kodu:</span>
             <span className="text-2xl font-black tracking-widest text-indigo-400">#{roomId}</span>
           </div>
+                    <button
+            type="button"
+            onClick={onLeave}
+            className="px-6 py-3 rounded-2xl bg-slate-900 border border-slate-700 text-slate-300 hover:text-white hover:border-red-500/60 hover:bg-red-950/40 font-black uppercase tracking-widest text-sm transition-colors shadow-lg"
+          >
+            Lobiden Çık
+          </button>
         </div>
       </div>
 
