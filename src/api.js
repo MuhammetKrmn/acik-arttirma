@@ -64,5 +64,9 @@ export const api = {
   /** LiveStateView (oyun sürerken) */
   getLive: (roomId) => request(`/api/rooms/${roomId}/live`),
   /** GameResultView (oyun bitince) */
-  getResult: (roomId) => request(`/api/rooms/${roomId}/result`),
+   getResult: (roomId) => request(`/api/rooms/${roomId}/result`),
+  /** Oturum doğrulama: { userId, username, guest }. Token geçersizse ApiError (status 401). */
+  getMe: (token) => request('/api/guests/me', { token }),
+  /** İsim değiştir (2-20 karakter): { userId, username, guest }. INVALID_USERNAME dönebilir. */
+  renameMe: (token, username) => request('/api/guests/me', { method: 'PATCH', token, body: { username } }),
 };

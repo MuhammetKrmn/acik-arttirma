@@ -133,9 +133,10 @@ export default function RoomCard({ expanded, onOpen, onClose }) {
                   ref={codeRef}
                   type="text"
                   value={code}
-                  onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
-                  maxLength={10}
-                  placeholder="KOD"
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+                  inputMode="numeric"
+                  maxLength={9}
+                  placeholder="12"
                   autoComplete="off"
                   spellCheck={false}
                   className="w-full bg-transparent outline-none text-2xl font-black tracking-[0.3em] text-white placeholder:text-white/20"

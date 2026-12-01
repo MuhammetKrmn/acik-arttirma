@@ -12,7 +12,7 @@ import { loadActiveRoomId, loadSession, saveActiveRoomId, saveSession } from './
 // Sayfa yenilenirse devam eden oyuna (veya lobiye) geri dönülür.
 export default function App() {
   const [session, setSession] = useState(loadSession);
-  const [screen, setScreen] = useState(() => (loadSession() ? (loadActiveRoomId() ? 'resume' : 'menu') : 'login'));
+  const [screen, setScreen] = useState(() => (loadSession() ? 'verify' : 'login'));
   const [room, setRoom] = useState(null); // RoomView (lobi için) veya { roomId }
   const [result, setResult] = useState(null);
 
@@ -23,6 +23,40 @@ export default function App() {
     setResult(null);
     setScreen('menu');
   }, []);
+
+    // Açılışta kayıtlı oturumu sunucuda doğrula: 200 -> menü (ad güncellenir), 401 -> giriş ekranı.
+  useEffect(() => {
+    if (screen !== 'verify' || !session) return undefined;
+    let alive = true;
+    let timer;
+
+    const verify = async () => {
+      try {
+        const me = await api.getMe(session.playerToken);
+        if (!alive) return;
+        const updated = { ...session, username: me.username };
+        saveSession(updated);
+        setSession(updated);
+        setScreen(loadActiveRoomId() ? 'resume' : 'menu');
+      } catch (err) {
+        if (!alive) return;
+        if (err.status === 401) {
+          saveSession(null);
+          saveActiveRoomId(null);
+          setSession(null);
+          setScreen('login');
+        } else {
+          timer = setTimeout(verify, 3000); // sunucu uyuyor ya da ulaşılamıyor: tekrar dene
+        }
+      }
+    };
+
+    verify();
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [screen, session]);
 
   // Yenilemeden sonra: kayıtlı oda hâlâ sürüyor mu?
   useEffect(() => {
@@ -73,6 +107,15 @@ export default function App() {
     setRoom(null);
     setScreen('login');
   }, []);
+ 
+    const handleRenamed = useCallback(
+    (username) => {
+      const updated = { ...session, username };
+      saveSession(updated);
+      setSession(updated);
+    },
+    [session],
+  );
 
   const handleJoined = (roomView) => {
     saveActiveRoomId(roomView.roomId);
@@ -89,7 +132,7 @@ export default function App() {
 
   if (!session || screen === 'login') return <LoginScreen onLoggedIn={handleLoggedIn} />;
 
-  if (screen === 'resume') {
+  if (screen === 'resume' || screen === 'verify') {
     return (
       <div className="min-h-screen bg-slate-950 text-slate-400 flex items-center justify-center font-bold uppercase tracking-widest text-sm">
         Yükleniyor...
@@ -106,5 +149,5 @@ export default function App() {
   if (screen === 'result' && result) {
     return <ResultScreen result={result} session={session} onBackToMenu={goMenu} />;
   }
-  return <MainMenu session={session} onJoined={handleJoined} onLogout={handleLogout} />;
+   return <MainMenu session={session} onJoined={handleJoined} onLogout={handleLogout} onRenamed={handleRenamed} />;
 }
