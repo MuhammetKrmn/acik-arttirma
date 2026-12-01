@@ -42,7 +42,7 @@ Mevkiler: `GK, LB, CB, RB, CDM, CM, CAM, LW, ST, RW` (CB_1 ve CB_2 ikisi de CB m
 | `GET /api/rooms/{roomId}/live` | - | 200 `LiveStateView` (bağlanan veya kopup dönen istemci kendini buradan senkronlar) |
 | `GET /api/rooms/{roomId}/result` | - | 200 `GameResultView` (oyun bitince). Bitmediyse 409 `GAME_NOT_FINISHED` |
 
-Lobi uçları (`quick-join`, `lobby`, `ready`) için bölüm 9'a bak.
+Lobi uçları (`quick-join`, `lobby`, `ready`, `leave`) için bölüm 9'a bak.
 
 ### Misafir hesabı (F11a)
 
@@ -126,7 +126,7 @@ Her olay şu zarfla gelir: `{ "type": "...", "data": { ... } }`.
 
 | type | data |
 | --- | --- |
-| `lobby_updated` | `LobbyView` (bölüm 9). Lobide biri katıldı, hazır oldu veya iptal etti |
+| `lobby_updated` | `LobbyView` (bölüm 9). Lobide biri katıldı, çıktı, hazır oldu, iptal etti, bağlantısı koptu veya döndü |
 | `game_started` | `{ "totalAuctions": 22 }` |
 | `auction_started` | `{ "sequenceNo", "totalAuctions", "slot", "tier", "card": CardInfo, "price", "openerRoomPlayerId", "deadlineMs", "serverNowMs" }`. `price` açılış fiyatı, `openerRoomPlayerId` açan ve ilk lider olan oyuncudur |
 | `bid_accepted` | `{ "sequenceNo", "price", "leaderRoomPlayerId", "increment", "deadlineMs", "serverNowMs" }` (sayaç sıfırlanır) |
@@ -189,6 +189,7 @@ Her olay şu zarfla gelir: `{ "type": "...", "data": { ... } }`.
 | Ayar | Varsayılan |
 | --- | --- |
 | `lobby.countdown-ms` | 30000 (oda dolduktan sonra oyunun kendiliğinden başlaması) |
+| `lobby.disconnect-grace-ms` | 30000 (lobide bağlantısı kopan oyuncu bu sürede dönmezse lobiden çıkarılır) |
 | `auction.first-delay-ms` | 5000 (oyun başlayınca ilk ihaleye kadar) |
 | `auction.next-delay-ms` | 3000 (ihaleler arası) |
 | `auction.bid-timeout-ms` | 10000 (son tekliften sonra kapanış) |
@@ -203,17 +204,20 @@ Frontend oda kurmak ve katılmak için `POST /api/rooms/quick-join` kullanır. O
 
 | Uç | İstek | Cevap |
 | --- | --- | --- |
-| `POST /api/rooms/quick-join` | başlık `X-Player-Token`, gövde yok | 200 `RoomView`. Açık odaya sokar, yoksa oda kurar. Zaten bekleyen bir odadaysan o oda döner |
+| `POST /api/rooms/quick-join` | başlık `X-Player-Token`, gövde yok | 200 `RoomView`. En eski açık odaya sokar (süre sınırı yok), yoksa oda kurar. Zaten bekleyen bir odadaysan o oda döner |
 | `GET /api/rooms/{roomId}/lobby` | - | 200 `LobbyView` |
 | `POST /api/rooms/{roomId}/ready` | başlık `X-Player-Token`. Gövde yok veya `{ "ready": true }` = hazırım, `{ "ready": false }` = iptal | 200 `LobbyView`. Odada değilsen 403 `NOT_IN_ROOM`, oyun başladıysa 409 `GAME_ALREADY_STARTED` |
+| `POST /api/rooms/{roomId}/leave` | başlık `X-Player-Token`, gövde yok | 204 (gövdesiz). Oyun başlamadan her an çıkılabilir (hazır olsan da, sayaç sürse de). Odada değilsen 403 `NOT_IN_ROOM`, oyun başladıysa 409 `GAME_ALREADY_STARTED`, oda yoksa 404 `ROOM_NOT_FOUND` |
 
 Kurallar:
-- 3. oyuncu katılınca oda `SETUP` olur ve **30 sn** lobi sayacı başlar.
-- Üç oyuncu da hazır olunca oyun hemen başlar. Kimse hazır olmasa da sayaç bitince kendiliğinden başlar.
+- 3. oyuncu katılınca oda `SETUP` olur ve **30 sn** lobi sayacı başlar. Yeni gelen ilk boş koltuğa oturur.
+- Üç oyuncu da hazır (ve bağlı) olunca oyun hemen başlar. Kimse hazır olmasa da sayaç bitince kendiliğinden başlar.
 - Başlayınca herkese `game_started` gider. Frontend bu olayla arenaya geçer.
+- **Lobiden çık** (`POST /leave`): oda `SETUP` ise `LOBBY`'ye döner, sayaç iptal olur, herkesin "hazır" işareti silinir. Oda boşalırsa silinir. Frontend önce `leave`'i çağırır, sonra ana menüye döner (kayıtlı oda silinir).
+- **Bağlantı koparsa** (oyuncunun son WebSocket bağlantısı kapanırsa): o oyuncu `connected: false` ve `disconnectDeadlineMs` ile gelir. Oda doluysa sayaç durur (`countdownPaused: true`, `countdownDeadlineMs: null`). 30 sn içinde dönerse sayaç kaldığı yerden (en az 3 sn) devam eder. Dönmezse lobiden çıkarılır (`lobby_updated`). Kopan biri varken herkes hazır olsa da oyun başlamaz.
+- **Sunucu yeniden başlayınca** (Render uyuyup uyanınca, deploy) bekleyen bütün odalar silinir. Kayıtlı oda için `GET /lobby` 404 dönerse ana menüye dönülür.
 
-Olay: `lobby_updated` (`/topic/rooms/{roomId}`), lobi her değiştiğinde (biri katıldı, hazır oldu, iptal etti). `data` bir `LobbyView`:
-
+Olay: `lobby_updated` (`/topic/rooms/{roomId}`), lobi her değiştiğinde (biri katıldı, çıktı, hazır oldu, iptal etti, bağlantısı koptu veya döndü). `data` bir `LobbyView`:
 ```json
 {
   "roomId": 5,
@@ -221,13 +225,17 @@ Olay: `lobby_updated` (`/topic/rooms/{roomId}`), lobi her değiştiğinde (biri 
   "conceptName": "Şampiyonlar Ligi",
   "startingBudget": 1000,
   "players": [
-    { "roomPlayerId": 11, "userId": 3, "seatNumber": 1, "username": "Kursat", "ready": true }
+    { "roomPlayerId": 11, "userId": 3, "seatNumber": 1, "username": "Kursat", "ready": true,
+      "connected": true, "disconnectDeadlineMs": null },
+    { "roomPlayerId": 12, "userId": 4, "seatNumber": 2, "username": "maho", "ready": false,
+      "connected": false, "disconnectDeadlineMs": 1790000025000 }
   ],
-  "countdownDeadlineMs": 1790000030000,
+  "countdownDeadlineMs": null,
+  "countdownPaused": true,
   "serverNowMs": 1790000000000
 }
 ```
 
-`countdownDeadlineMs` oda dolana kadar `null`. Kalan süre = `countdownDeadlineMs - serverNowMs`.
+`countdownDeadlineMs` oda dolana kadar ve sayaç durduğunda (`countdownPaused: true`) `null`. Kalan süre = `countdownDeadlineMs - serverNowMs`. Kopan oyuncunun çıkarılmasına kalan süre = `disconnectDeadlineMs - serverNowMs`.
 
 Önerilen sıra: giriş → `quick-join` → WebSocket'e bağlan ve `/topic/rooms/{roomId}`'e abone ol → `GET /lobby` ile ilk durumu al → `lobby_updated` ile güncelle → `game_started` gelince arenaya geç (aynı WebSocket bağlantısıyla).
