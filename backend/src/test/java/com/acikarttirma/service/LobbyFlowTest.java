@@ -36,11 +36,13 @@ class LobbyFlowTest extends FlowTestSupport {
 
     @Autowired
     private LobbyService lobbyService;
+    @Autowired
+    private StaleRoomCleaner staleRoomCleaner;
 
     @BeforeEach
-    void eskiLobileriKapat() {
-        // Elle yapılan denemelerden kalan açık odalar hızlı eşleşmeye karışmasın.
-        jdbc.update("UPDATE rooms SET created_at = created_at - interval '1 day' WHERE status = 'LOBBY'");
+    void eskiLobileriSil() {
+        // Elle yapılan denemelerden kalan bekleyen odalar hızlı eşleşmeye karışmasın.
+        staleRoomCleaner.removeWaitingRooms();
     }
 
     private RoomView eslestir(GuestResponse guest) {

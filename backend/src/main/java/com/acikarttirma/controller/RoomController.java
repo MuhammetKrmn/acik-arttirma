@@ -60,6 +60,14 @@ public class RoomController {
         return room;
     }
 
+    /** Lobiden çık (oyun başlamadan). Oda boşalırsa silinir. Oyun başladıysa 409 GAME_ALREADY_STARTED. */
+    @PostMapping("/{roomId}/leave")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void leave(@RequestHeader(value = TOKEN_HEADER, required = false) String token,
+                      @PathVariable Long roomId) {
+        lobbyService.leave(roomId, token);
+    }
+
     @GetMapping("/{roomId}")
     public RoomView get(@PathVariable Long roomId) {
         return roomService.getRoom(roomId);

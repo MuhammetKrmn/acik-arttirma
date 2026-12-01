@@ -7,16 +7,17 @@ import com.acikarttirma.model.Room;
 import com.acikarttirma.model.RoomPlayer;
 import com.acikarttirma.model.User;
 import com.acikarttirma.model.enums.RoomStatus;
+import com.acikarttirma.repository.AuctionItemRepository;
 import com.acikarttirma.repository.ConceptRepository;
 import com.acikarttirma.repository.RoomPlayerRepository;
 import com.acikarttirma.repository.RoomRepository;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Random;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,13 +27,14 @@ public class RoomService {
 
     public static final int STARTING_BUDGET = 1000;
     public static final int ROOM_SIZE = 3;
-    /** Hızlı eşleşmede bundan eski açık odalar kullanılmaz (terk edilmiş odalara düşmemek için). */
-    public static final Duration OPEN_ROOM_MAX_AGE = Duration.ofMinutes(10);
+    /** Lobide beklenen odalar: buradayken odaya girilebilir ve odadan çıkılabilir. */
+    private static final List<RoomStatus> WAITING = List.of(RoomStatus.LOBBY, RoomStatus.SETUP);
 
     private final GuestService guestService;
     private final RoomRepository roomRepository;
     private final RoomPlayerRepository roomPlayerRepository;
     private final ConceptRepository conceptRepository;
+    private final AuctionItemRepository auctionItemRepository;
     private final ConceptPoolChecker poolChecker;
     private final RoomCardDrawer cardDrawer;
 
@@ -40,12 +42,14 @@ public class RoomService {
                        RoomRepository roomRepository,
                        RoomPlayerRepository roomPlayerRepository,
                        ConceptRepository conceptRepository,
+                       AuctionItemRepository auctionItemRepository,
                        ConceptPoolChecker poolChecker,
                        RoomCardDrawer cardDrawer) {
         this.guestService = guestService;
         this.roomRepository = roomRepository;
         this.roomPlayerRepository = roomPlayerRepository;
         this.conceptRepository = conceptRepository;
+        this.auctionItemRepository = auctionItemRepository;
         this.poolChecker = poolChecker;
         this.cardDrawer = cardDrawer;
     }
@@ -61,12 +65,15 @@ public class RoomService {
         return toView(room);
     }
 
-    /** 3. oyuncu girince oda SETUP'a geçer ve 33 kart çekilir. */
+    /**
+     * Odaya katılır, ilk boş koltuğa oturur. 3. oyuncu girince oda SETUP'a geçer ve 33 kart çekilir.
+     * Biri çıkıp oda yeniden dolarsa kartlar tekrar çekilmez (aynı seed zaten aynı kartları verirdi).
+     */
     @Transactional
     public RoomView joinRoom(String token, Long roomId) {
         User user = guestService.authenticate(token);
         Room room = roomRepository.findByIdForUpdate(roomId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ROOM_NOT_FOUND", "Oda bulunamadı"));
+                .orElseThrow(RoomService::roomNotFound);
 
         if (room.getStatus() != RoomStatus.LOBBY) {
             throw new ApiException(HttpStatus.CONFLICT, "ROOM_NOT_IN_LOBBY", "Oda artık katılıma açık değil");
@@ -79,33 +86,34 @@ public class RoomService {
             throw new ApiException(HttpStatus.CONFLICT, "ROOM_FULL", "Oda dolu");
         }
 
-        roomPlayerRepository.save(new RoomPlayer(room, user, (short) (count + 1), room.getStartingBudget()));
+        roomPlayerRepository.save(new RoomPlayer(room, user, firstFreeSeat(roomId), room.getStartingBudget()));
 
         if (count + 1 == ROOM_SIZE) {
             room.setStatus(RoomStatus.SETUP);
-            cardDrawer.draw(room);
+            if (!auctionItemRepository.existsByRoom_Id(roomId)) {
+                cardDrawer.draw(room);
+            }
         }
         return toView(room);
     }
 
     /**
-     * Hızlı eşleşme. Kullanıcı son 10 dakikada girdiği ve hâlâ bekleyen (LOBBY veya SETUP) bir odadaysa o oda döner.
-     * Yoksa son 10 dakikada kurulmuş en eski açık odaya katılır, hiç yoksa yeni oda kurar.
+     * Hızlı eşleşme. Kullanıcı hâlâ bekleyen (LOBBY veya SETUP) bir odadaysa o oda döner.
+     * Yoksa en eski açık odaya katılır, hiç yoksa yeni oda kurar. Süre sınırı yok: terk edilen
+     * koltukları lobi boşaltır (çıkış, bağlantısı kopan oyuncu, sunucu açılışındaki temizlik).
      * Aynı anda gelen istekleri LobbyService tek tek sokar.
      */
     @Transactional
     public RoomView quickJoin(String token) {
         User user = guestService.authenticate(token);
-        Instant after = Instant.now().minus(OPEN_ROOM_MAX_AGE);
         Optional<RoomPlayer> waiting = roomPlayerRepository
-                .findByUser_IdAndRoom_StatusIn(user.getId(), List.of(RoomStatus.LOBBY, RoomStatus.SETUP))
+                .findByUser_IdAndRoom_StatusIn(user.getId(), WAITING)
                 .stream()
-                .filter(rp -> rp.getRoom().getCreatedAt().isAfter(after))
                 .max(Comparator.comparing(rp -> rp.getRoom().getId()));
         if (waiting.isPresent()) {
             return toView(waiting.get().getRoom());
         }
-        for (Room candidate : roomRepository.findByStatusAndCreatedAtAfterOrderByIdAsc(RoomStatus.LOBBY, after)) {
+        for (Room candidate : roomRepository.findByStatusOrderByIdAsc(RoomStatus.LOBBY)) {
             try {
                 return joinRoom(token, candidate.getId());
             } catch (ApiException e) {
@@ -115,10 +123,45 @@ public class RoomService {
         return createRoom(token, null);
     }
 
+    /**
+     * Oyuncuyu odadan çıkarır (sadece oyun başlamadan). Dolu oda (SETUP) tekrar LOBBY olur.
+     * Odada kimse kalmazsa oda ve kartları silinir, o zaman boş döner.
+     */
+    @Transactional
+    public Optional<RoomView> leaveRoomFor(Long userId, Long roomId) {
+        Room room = roomRepository.findByIdForUpdate(roomId)
+                .orElseThrow(RoomService::roomNotFound);
+        if (!WAITING.contains(room.getStatus())) {
+            throw new ApiException(HttpStatus.CONFLICT, "GAME_ALREADY_STARTED", "Oyun zaten başladı");
+        }
+        RoomPlayer player = roomPlayerRepository.findByRoom_IdAndUser_Id(roomId, userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.FORBIDDEN, "NOT_IN_ROOM", "Bu odanın oyuncusu değilsin"));
+
+        roomPlayerRepository.delete(player);
+        roomPlayerRepository.flush();
+
+        if (roomPlayerRepository.countByRoom_Id(roomId) == 0) {
+            auctionItemRepository.deleteByRoom_Id(roomId);
+            roomRepository.delete(room);
+            return Optional.empty();
+        }
+        if (room.getStatus() == RoomStatus.SETUP) {
+            room.setStatus(RoomStatus.LOBBY);
+        }
+        return Optional.of(toView(room));
+    }
+
+    /** Kullanıcının hâlâ beklediği (LOBBY veya SETUP) odalar. Bağlantı kopunca/dönünce lobi kullanır. */
+    @Transactional(readOnly = true)
+    public List<RoomView> waitingRoomsOf(Long userId) {
+        return roomPlayerRepository.findByUser_IdAndRoom_StatusIn(userId, WAITING).stream()
+                .map(rp -> toView(rp.getRoom()))
+                .toList();
+    }
+
     @Transactional(readOnly = true)
     public RoomView getRoom(Long roomId) {
-        Room room = roomRepository.findById(roomId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ROOM_NOT_FOUND", "Oda bulunamadı"));
+        Room room = roomRepository.findById(roomId).orElseThrow(RoomService::roomNotFound);
         return toView(room);
     }
 
@@ -126,6 +169,18 @@ public class RoomService {
     @Transactional(readOnly = true)
     public List<RoomView> listOpenRooms() {
         return roomRepository.findByStatus(RoomStatus.LOBBY).stream().map(this::toView).toList();
+    }
+
+    private short firstFreeSeat(Long roomId) {
+        Set<Short> taken = roomPlayerRepository.findByRoom_IdOrderBySeatNumber(roomId).stream()
+                .map(RoomPlayer::getSeatNumber)
+                .collect(Collectors.toSet());
+        for (short seat = 1; seat <= ROOM_SIZE; seat++) {
+            if (!taken.contains(seat)) {
+                return seat;
+            }
+        }
+        throw new ApiException(HttpStatus.CONFLICT, "ROOM_FULL", "Oda dolu");
     }
 
     private Concept pickConcept(long seed) {
@@ -138,6 +193,10 @@ public class RoomService {
                     "Oyuna uygun konsept yok (kart havuzu eksik)");
         }
         return eligible.get(new Random(seed ^ 0x5DEECE66DL).nextInt(eligible.size()));
+    }
+
+    private static ApiException roomNotFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, "ROOM_NOT_FOUND", "Oda bulunamadı");
     }
 
     private RoomView toView(Room room) {

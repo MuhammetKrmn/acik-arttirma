@@ -9,6 +9,11 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface AuctionItemRepository extends JpaRepository<AuctionItem, Long> {
 
+    /** Odanın kartları çekilmiş mi? (Biri çıkıp oda yeniden dolunca kartlar tekrar çekilmez.) */
+    boolean existsByRoom_Id(Long roomId);
+
+    /** Boşalan odanın kartlarını siler. */
+    long deleteByRoom_Id(Long roomId);
     /** Odanın ihale sırası (tier 3 kartlarında sequence_no null olduğu için sona düşer). */
     List<AuctionItem> findByRoom_IdOrderBySequenceNo(Long roomId);
 
