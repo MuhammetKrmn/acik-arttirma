@@ -12,10 +12,11 @@ import org.springframework.data.repository.query.Param;
 
 public interface RoomRepository extends JpaRepository<Room, Long> {
 
-    List<Room> findByStatus(RoomStatus status);
+    /** Herkese açık (özel olmayan) odalar: açık oda listesi. */
+    List<Room> findByStatusAndPrivateRoomFalse(RoomStatus status);
 
-    /** Hızlı eşleşme: açık odalar, en eskisi önce (süre sınırı yok, terk edilen odaları lobi temizler). */
-    List<Room> findByStatusOrderByIdAsc(RoomStatus status);
+    /** Hızlı eşleşme: herkese açık odalar, en eskisi önce (süre sınırı yok, terk edilen odaları lobi temizler). */
+    List<Room> findByStatusAndPrivateRoomFalseOrderByIdAsc(RoomStatus status);
 
     /** Katılma ve çıkma sırasında odayı kilitler: iki kişi aynı anda 3. oyuncu olamaz. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

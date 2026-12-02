@@ -1,5 +1,6 @@
 package com.acikarttirma.service;
 
+import com.acikarttirma.dto.ConceptView;
 import com.acikarttirma.dto.RoomView;
 import com.acikarttirma.exception.ApiException;
 import com.acikarttirma.model.Concept;
@@ -54,13 +55,22 @@ public class RoomService {
         this.cardDrawer = cardDrawer;
     }
 
-    /** Odayı kurar, konsepti seed ile rastgele seçer, kuran kişi 1. koltuğa oturur. */
+    /** Herkese açık oda kurar, konsepti seed ile rastgele seçer (hızlı eşleşme ve testler). */
     @Transactional
     public RoomView createRoom(String token, Long requestedSeed) {
+        return createRoom(token, requestedSeed, null, false);
+    }
+
+    /**
+     * Oda kurar, kuran kişi 1. koltuğa oturur. conceptId verilirse o konsept (oynanabilir olmalı),
+     * verilmezse seed ile rastgele seçilir. privateRoom: "Oda Kur" ile kurulan, sadece kodla girilen oda.
+     */
+    @Transactional
+    public RoomView createRoom(String token, Long requestedSeed, Long conceptId, boolean privateRoom) {
         User user = guestService.authenticate(token);
         long seed = requestedSeed != null ? requestedSeed : ThreadLocalRandom.current().nextLong();
-        Concept concept = pickConcept(seed);
-        Room room = roomRepository.save(new Room(concept, STARTING_BUDGET, seed));
+        Concept concept = conceptId != null ? playableConcept(conceptId) : pickConcept(seed);
+        Room room = roomRepository.save(new Room(concept, STARTING_BUDGET, seed, privateRoom));
         roomPlayerRepository.save(new RoomPlayer(room, user, (short) 1, STARTING_BUDGET));
         return toView(room);
     }
@@ -113,7 +123,7 @@ public class RoomService {
         if (waiting.isPresent()) {
             return toView(waiting.get().getRoom());
         }
-        for (Room candidate : roomRepository.findByStatusOrderByIdAsc(RoomStatus.LOBBY)) {
+        for (Room candidate : roomRepository.findByStatusAndPrivateRoomFalseOrderByIdAsc(RoomStatus.LOBBY)) {
             try {
                 return joinRoom(token, candidate.getId());
             } catch (ApiException e) {
@@ -165,10 +175,18 @@ public class RoomService {
         return toView(room);
     }
 
-    /** Katılıma açık (LOBBY) odalar. */
+    /** Katılıma açık (LOBBY), herkese açık odalar. Özel odalar listelenmez. */
     @Transactional(readOnly = true)
     public List<RoomView> listOpenRooms() {
-        return roomRepository.findByStatus(RoomStatus.LOBBY).stream().map(this::toView).toList();
+        return roomRepository.findByStatusAndPrivateRoomFalse(RoomStatus.LOBBY).stream().map(this::toView).toList();
+    }
+
+    /** Oda Kur ekranı için oynanabilir konseptler (aktif ve kart havuzu eksiksiz), ID sırasıyla. */
+    @Transactional(readOnly = true)
+    public List<ConceptView> listPlayableConcepts() {
+        return playableConcepts().stream()
+                .map(c -> new ConceptView(c.getId(), c.getConceptName(), c.getDescription(), c.getPhotoUrl()))
+                .toList();
     }
 
     private short firstFreeSeat(Long roomId) {
@@ -183,11 +201,26 @@ public class RoomService {
         throw new ApiException(HttpStatus.CONFLICT, "ROOM_FULL", "Oda dolu");
     }
 
-    private Concept pickConcept(long seed) {
-        List<Concept> eligible = conceptRepository.findByActiveTrue().stream()
+    private List<Concept> playableConcepts() {
+        return conceptRepository.findByActiveTrue().stream()
                 .filter(c -> poolChecker.isComplete(c.getId()))
                 .sorted(Comparator.comparing(Concept::getId))
                 .toList();
+    }
+
+    /** Oda Kur'da seçilen konsept: var olmalı ve oynanabilir olmalı. */
+    private Concept playableConcept(Long conceptId) {
+        Concept concept = conceptRepository.findById(conceptId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "CONCEPT_NOT_FOUND", "Konsept bulunamadı"));
+        if (!concept.isActive() || !poolChecker.isComplete(concept.getId())) {
+            throw new ApiException(HttpStatus.CONFLICT, "CONCEPT_NOT_PLAYABLE",
+                    "Bu konsept şu an oynanamıyor (kart havuzu eksik)");
+        }
+        return concept;
+    }
+
+    private Concept pickConcept(long seed) {
+        List<Concept> eligible = playableConcepts();
         if (eligible.isEmpty()) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "NO_PLAYABLE_CONCEPT",
                     "Oyuna uygun konsept yok (kart havuzu eksik)");
@@ -206,6 +239,6 @@ public class RoomService {
                         p.getUser().getUsername(), p.getCurrentBudget()))
                 .toList();
         return new RoomView(room.getId(), room.getStatus(), room.getConcept().getConceptName(),
-                room.getStartingBudget(), players);
+                room.getStartingBudget(), room.isPrivateRoom(), players);
     }
 }

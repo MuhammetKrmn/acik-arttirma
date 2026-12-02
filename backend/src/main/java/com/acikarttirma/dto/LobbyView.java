@@ -7,12 +7,14 @@ import java.util.List;
  * Lobinin anlık durumu: kim odada, kim hazır, kimin bağlantısı koptu, oyun ne zaman kendiliğinden başlayacak.
  * countdownDeadlineMs oda dolana kadar ve geri sayım durduğunda null'dur. Kalan süre = countdownDeadlineMs - serverNowMs.
  * countdownPaused: oda dolu ama bağlantısı kopan biri var, geri sayım o dönene ya da çıkarılana kadar bekliyor.
+ * privateRoom: özel oda, arkadaşlar oda koduyla (roomId) katılır.
  */
 public record LobbyView(
         Long roomId,
         RoomStatus status,
         String conceptName,
         int startingBudget,
+        boolean privateRoom,
         List<LobbyPlayer> players,
         Long countdownDeadlineMs,
         boolean countdownPaused,
