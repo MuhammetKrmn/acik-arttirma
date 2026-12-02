@@ -12,9 +12,21 @@ function fromRoom(room) {
     roomId: room.roomId,
     status: room.status,
     conceptName: room.conceptName,
-    players: room.players.map((p) => ({ ...p, ready: false })),
+    privateRoom: room.privateRoom ?? false,
+    players: room.players.map((p) => ({ ...p, ready: p.ready ?? false })),
     countdownDeadlineMs: null,
+    countdownPaused: false,
   };
+}
+
+// Bağlantısı kopan oyuncunun altında gösterilir: lobiden çıkarılmasına kalan süre.
+function DisconnectNote({ deadlineLocalMs }) {
+  const left = useCountdown(deadlineLocalMs);
+  return (
+    <p className="text-sm font-bold uppercase tracking-wider text-amber-400">
+      Bağlantısı koptu{left !== null ? ` · ${left} sn` : ''}
+    </p>
+  );
 }
 
 // Lobi. Oyuncu listesi, hazır durumları ve sayaç sunucudan gelir (lobby_updated).
@@ -26,6 +38,8 @@ export default function Lobby({ session, room, onGameStarted, onLeave }) {
   const [log, setLog] = useState([{ id: 'hello', text: 'Lobiye bağlandın. Oyuncular bekleniyor.' }]);
   const [error, setError] = useState(null);
   const [pending, setPending] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   const lobbyRef = useRef(lobby);
   const startedRef = useRef(false);
@@ -48,11 +62,29 @@ export default function Lobby({ session, room, onGameStarted, onLeave }) {
     const notes = [];
     for (const p of view.players) {
       const old = prev.players.find((x) => x.userId === p.userId);
-      if (!old) notes.push(`${p.username} lobiye katıldı`);
-      else if (old.ready !== p.ready) notes.push(p.ready ? `${p.username} hazır` : `${p.username} hazırlığını iptal etti`);
+      if (!old) {
+        notes.push(`${p.username} lobiye katıldı`);
+        continue;
+      }
+      if (old.ready !== p.ready) notes.push(p.ready ? `${p.username} hazır` : `${p.username} hazırlığını iptal etti`);
+      if ((old.connected ?? true) !== (p.connected ?? true)) {
+        notes.push(p.connected === false ? `${p.username} bağlantısı koptu` : `${p.username} geri döndü`);
+      }
     }
-    lobbyRef.current = view;
-    setLobby(view);
+    for (const old of prev.players) {
+      if (!view.players.some((p) => p.userId === old.userId)) notes.push(`${old.username} lobiden ayrıldı`);
+    }
+
+    const next = {
+      ...view,
+      players: view.players.map((p) => ({
+        ...p,
+        // Sunucu saatindeki bitiş anını kendi saatimize çevir
+        disconnectLocalMs: p.disconnectDeadlineMs ? receivedAt + (p.disconnectDeadlineMs - view.serverNowMs) : null,
+      })),
+    };
+    lobbyRef.current = next;
+    setLobby(next);
     setDeadlineLocal(view.countdownDeadlineMs ? receivedAt + (view.countdownDeadlineMs - view.serverNowMs) : null);
     if (notes.length) {
       setLog((l) => [...l, ...notes.map((text, i) => ({ id: `${receivedAt}-${i}`, text }))].slice(-30));
@@ -102,6 +134,39 @@ export default function Lobby({ session, room, onGameStarted, onLeave }) {
     }
   };
 
+  // Önce sunucuya "çıkıyorum" de, sonra ana menüye dön.
+  const leave = async () => {
+    if (leaving) return;
+    setLeaving(true);
+    setError(null);
+    try {
+      await api.leaveRoom(session.playerToken, roomId);
+    } catch (err) {
+      if (err.code === 'GAME_ALREADY_STARTED') {
+        setError('Oyun başladı, lobiden çıkılamaz.');
+        setLeaving(false);
+        return;
+      }
+      if (err.code === 'NETWORK') {
+        setError(err.message);
+        setLeaving(false);
+        return;
+      }
+      // NOT_IN_ROOM, ROOM_NOT_FOUND vb.: zaten odada değilsin, menüye dönmek yeterli.
+    }
+    onLeave();
+  };
+
+  const copyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(String(roomId));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setError('Kod kopyalanamadı. Elle kopyalayabilirsin.');
+    }
+  };
+
   const circleRadius = 40;
   const circleCircumference = 2 * Math.PI * circleRadius;
   const full = lobby.players.length >= ROOM_SIZE;
@@ -123,16 +188,34 @@ export default function Lobby({ session, room, onGameStarted, onLeave }) {
               ⚠️ {error}
             </div>
           )}
-          <div className="bg-slate-900 border border-slate-700 px-6 py-3 rounded-2xl shadow-lg flex items-center gap-4">
-            <span className="text-slate-400 font-bold uppercase text-sm">Oda Kodu:</span>
-            <span className="text-2xl font-black tracking-widest text-indigo-400">#{roomId}</span>
-          </div>
-                    <button
+          {lobby.privateRoom ? (
+            <div className="bg-slate-900 border border-emerald-500/40 px-6 py-3 rounded-2xl shadow-lg flex items-center gap-5">
+              <div className="flex flex-col">
+                <span className="text-slate-400 font-bold uppercase text-xs tracking-wider">Özel oda kodu</span>
+                <span className="select-text text-4xl font-black tracking-widest text-emerald-400">#{roomId}</span>
+                <span className="text-slate-500 text-[11px] mt-1">Arkadaşlarına bu kodu ilet</span>
+              </div>
+              <button
+                type="button"
+                onClick={copyCode}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black uppercase tracking-widest text-xs transition-colors"
+              >
+                {copied ? 'Kopyalandı ✓' : 'Kopyala'}
+              </button>
+            </div>
+          ) : (
+            <div className="bg-slate-900 border border-slate-700 px-6 py-3 rounded-2xl shadow-lg flex items-center gap-4">
+              <span className="text-slate-400 font-bold uppercase text-sm">Oda Kodu:</span>
+              <span className="text-2xl font-black tracking-widest text-indigo-400">#{roomId}</span>
+            </div>
+          )}
+          <button
             type="button"
-            onClick={onLeave}
-            className="px-6 py-3 rounded-2xl bg-slate-900 border border-slate-700 text-slate-300 hover:text-white hover:border-red-500/60 hover:bg-red-950/40 font-black uppercase tracking-widest text-sm transition-colors shadow-lg"
+            onClick={leave}
+            disabled={leaving}
+            className="px-6 py-3 rounded-2xl bg-slate-900 border border-slate-700 text-slate-300 hover:text-white hover:border-red-500/60 hover:bg-red-950/40 font-black uppercase tracking-widest text-sm transition-colors shadow-lg disabled:opacity-60"
           >
-            Lobiden Çık
+            {leaving ? 'Çıkılıyor...' : 'Lobiden Çık'}
           </button>
         </div>
       </div>
@@ -174,9 +257,13 @@ export default function Lobby({ session, room, onGameStarted, onLeave }) {
                     <h2 className="text-2xl font-bold">{player.username}</h2>
                     {isMe && <span className="bg-indigo-600 text-[10px] uppercase tracking-wider font-bold px-2 py-0.5 rounded-full">Sen</span>}
                   </div>
-                  <p className={`text-sm font-bold uppercase tracking-wider ${player.ready ? 'text-emerald-400' : 'text-slate-500'}`}>
-                    {player.ready ? 'Hazır Bekliyor' : 'Hazırlanıyor...'}
-                  </p>
+                  {player.connected === false ? (
+                    <DisconnectNote deadlineLocalMs={player.disconnectLocalMs} />
+                  ) : (
+                    <p className={`text-sm font-bold uppercase tracking-wider ${player.ready ? 'text-emerald-400' : 'text-slate-500'}`}>
+                      {player.ready ? 'Hazır Bekliyor' : 'Hazırlanıyor...'}
+                    </p>
+                  )}
                 </div>
                 {isMe && (
                   <button
@@ -193,8 +280,14 @@ export default function Lobby({ session, room, onGameStarted, onLeave }) {
         </div>
 
         <div className="w-1/2 flex flex-col gap-6">
-          <div className={`p-8 rounded-3xl border text-center transition-colors duration-500 ${danger ? 'bg-red-950/30 border-red-500/50' : 'bg-slate-900 border-slate-800'}`}>
-            {full && secondsLeft !== null ? (
+          <div className={`p-8 rounded-3xl border text-center transition-colors duration-500 ${danger ? 'bg-red-950/30 border-red-500/50' : lobby.countdownPaused ? 'bg-amber-950/20 border-amber-500/40' : 'bg-slate-900 border-slate-800'}`}>
+            {lobby.countdownPaused ? (
+              <>
+                <p className="text-amber-400 font-bold tracking-widest uppercase text-sm mb-2">Geri Sayım Durdu</p>
+                <div className="text-7xl font-black text-amber-400">{lobby.players.length}/{ROOM_SIZE}</div>
+                <p className="text-slate-500 text-xs mt-4">Bağlantısı kopan oyuncu bekleniyor. Dönerse sayaç kaldığı yerden devam eder, dönmezse lobiden çıkarılır.</p>
+              </>
+            ) : full && secondsLeft !== null ? (
               <>
                 <p className="text-slate-400 font-bold tracking-widest uppercase text-sm mb-2">Başlamasına Son</p>
                 <div className={`text-7xl font-black ${danger ? 'text-red-500' : 'text-white'}`}>{secondsLeft}</div>
