@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { api } from '../api';
 import RoomCard from './RoomCard';
+import RenameButton from './RenameButton';
 
 // Ana menü. Konsept ve zorluk seçimi yok: konsepti oda kurulurken sunucu rastgele seçer.
-export default function MainMenu({ session, onJoined, onLogout }) {
+export default function MainMenu({ session, onJoined, onLogout, onRenamed }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [creating, setCreating] = useState(false); // Oda Kur kartı açık mı?
@@ -33,6 +34,7 @@ export default function MainMenu({ session, onJoined, onLogout }) {
           <svg className="w-5 h-5 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
           <span className="font-bold tracking-wide">{session.username}</span>
         </div>
+        <RenameButton session={session} onRenamed={onRenamed} onLogout={onLogout} />
         <button
           onClick={onLogout}
           className="px-4 py-2 rounded-full bg-slate-800/80 border border-slate-700 text-slate-300 hover:text-white hover:border-slate-500 text-sm font-bold transition-colors"
