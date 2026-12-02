@@ -68,5 +68,14 @@ export const api = {
   /** Oturum doğrulama: { userId, username, guest }. Token geçersizse ApiError (status 401). */
   getMe: (token) => request('/api/guests/me', { token }),
   /** İsim değiştir (2-20 karakter): { userId, username, guest }. INVALID_USERNAME dönebilir. */
-  renameMe: (token, username) => request('/api/guests/me', { method: 'PATCH', token, body: { username } }),
+    renameMe: (token, username) => request('/api/guests/me', { method: 'PATCH', token, body: { username } }),
+  /** Oynanabilir konseptler: [{ conceptId, conceptName, description, photoUrl }] (description ve photoUrl null olabilir) */
+  getConcepts: () => request('/api/concepts'),
+  /** Özel oda kur. conceptId null/undefined ise gövde gönderilmez, konsept sunucuda rastgele seçilir. RoomView döner. */
+  createRoom: (token, conceptId) =>
+    request('/api/rooms', { method: 'POST', token, body: conceptId != null ? { conceptId } : undefined }),
+  /** Oda koduyla katıl (kod = roomId). RoomView döner. */
+  joinRoom: (token, roomId) => request(`/api/rooms/${roomId}/join`, { method: 'POST', token }),
+  /** Lobiden çık. 204 döner (gövdesiz). */
+  leaveRoom: (token, roomId) => request(`/api/rooms/${roomId}/leave`, { method: 'POST', token }),
 };

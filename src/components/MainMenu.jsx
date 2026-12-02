@@ -80,7 +80,14 @@ export default function MainMenu({ session, onJoined, onLogout, onRenamed }) {
           </div>
         </div>
 
-        <RoomCard expanded={creating} onOpen={() => setCreating(true)} onClose={() => setCreating(false)} />
+                <RoomCard
+          session={session}
+          expanded={creating}
+          onOpen={() => setCreating(true)}
+          onClose={() => setCreating(false)}
+          onJoined={onJoined}
+          onLogout={onLogout}
+        />
       </div>
     </div>
   );

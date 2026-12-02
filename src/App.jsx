@@ -72,7 +72,13 @@ export default function App() {
         if (!mine) {
           goMenu();
         } else if (lobby.status === 'LOBBY' || lobby.status === 'SETUP') {
-          setRoom({ roomId, status: lobby.status, conceptName: lobby.conceptName, players: lobby.players });
+          setRoom({
+            roomId,
+            status: lobby.status,
+            conceptName: lobby.conceptName,
+            privateRoom: lobby.privateRoom,
+            players: lobby.players,
+          });
           setScreen('lobby');
         } else if (lobby.status === 'FINISHED') {
           const res = await api.getResult(roomId);
@@ -149,5 +155,5 @@ export default function App() {
   if (screen === 'result' && result) {
     return <ResultScreen result={result} session={session} onBackToMenu={goMenu} />;
   }
-   return <MainMenu session={session} onJoined={handleJoined} onLogout={handleLogout} onRenamed={handleRenamed} />;
+  return <MainMenu session={session} onJoined={handleJoined} onLogout={handleLogout} onRenamed={handleRenamed} />;
 }
