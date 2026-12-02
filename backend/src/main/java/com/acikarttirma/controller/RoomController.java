@@ -36,16 +36,17 @@ public class RoomController {
         this.lobbyService = lobbyService;
     }
 
+    /** "Oda Kur": özel oda. Gövde isteğe bağlı: { "conceptId": 5 } (yoksa konsept rastgele). */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public RoomView create(@RequestHeader(value = TOKEN_HEADER, required = false) String token,
                            @RequestBody(required = false) CreateRoomRequest request) {
         Long seed = request != null ? request.seed() : null;
-        RoomView room = roomService.createRoom(token, seed);
-        lobbyService.onRoomChanged(room);
-        return room;
+        Long conceptId = request != null ? request.conceptId() : null;
+        return lobbyService.createPrivateRoom(token, seed, conceptId);
     }
 
+    /** "Odaya Katıl": oda koduyla (roomId). Zaten o odadaysan odayı döner, başka lobideysen oradan çıkarır. */
     /** Tek tıkla eşleşme: açık odaya sokar, yoksa oda kurar. Frontend'in kullanacağı yol budur. */
     @PostMapping("/quick-join")
     public RoomView quickJoin(@RequestHeader(value = TOKEN_HEADER, required = false) String token) {
@@ -55,9 +56,7 @@ public class RoomController {
     @PostMapping("/{roomId}/join")
     public RoomView join(@RequestHeader(value = TOKEN_HEADER, required = false) String token,
                          @PathVariable Long roomId) {
-        RoomView room = roomService.joinRoom(token, roomId);
-        lobbyService.onRoomChanged(room);
-        return room;
+        return lobbyService.joinByCode(token, roomId);
     }
 
     /** Lobiden çık (oyun başlamadan). Oda boşalırsa silinir. Oyun başladıysa 409 GAME_ALREADY_STARTED. */

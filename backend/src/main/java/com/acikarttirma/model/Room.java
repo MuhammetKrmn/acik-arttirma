@@ -38,6 +38,11 @@ public class Room {
     @Column(name = "seed")
     private Long seed;
 
+
+    /** Özel oda ("Oda Kur"): hızlı eşleşme ve açık oda listesi görmez, sadece oda koduyla girilir. */
+    @Column(name = "is_private", nullable = false)
+    private boolean privateRoom;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -53,9 +58,14 @@ public class Room {
     }
 
     public Room(Concept concept, int startingBudget, Long seed) {
+        this(concept, startingBudget, seed, false);
+    }
+
+    public Room(Concept concept, int startingBudget, Long seed, boolean privateRoom) {
         this.concept = concept;
         this.startingBudget = startingBudget;
         this.seed = seed;
+        this.privateRoom = privateRoom;
     }
 
     public Long getId() { return id; }
@@ -64,6 +74,7 @@ public class Room {
     public void setStatus(RoomStatus status) { this.status = status; }
     public int getStartingBudget() { return startingBudget; }
     public Long getSeed() { return seed; }
+    public boolean isPrivateRoom() { return privateRoom; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getFinishedAt() { return finishedAt; }
     public void setFinishedAt(Instant finishedAt) { this.finishedAt = finishedAt; }

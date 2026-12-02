@@ -95,6 +95,34 @@ public class LobbyService {
         onRoomChanged(room);
         return room;
     }
+    /**
+     * "Oda Kur": seçilen konseptle (yoksa rastgele) özel oda kurar. Kullanıcı başka bir lobide bekliyorsa
+     * önce oradan çıkarılır, böylece aynı anda iki odada olmaz.
+     */
+    public RoomView createPrivateRoom(String token, Long seed, Long conceptId) {
+        User user = guestService.authenticate(token);
+        RoomView room = roomService.createRoom(token, seed, conceptId, true);
+        leaveOtherLobbies(user.getId(), room.roomId());
+        onRoomChanged(room);
+        return room;
+    }
+
+    /**
+     * "Odaya Katıl": oda koduyla (roomId) katılır. Zaten o odadaysan hata vermez, odayı döner.
+     * Başka bir lobide bekliyorsan katıldıktan sonra oradan çıkarılırsın.
+     */
+    public RoomView joinByCode(String token, Long roomId) {
+        User user = guestService.authenticate(token);
+        boolean alreadyHere = roomService.waitingRoomsOf(user.getId()).stream()
+                .anyMatch(r -> r.roomId().equals(roomId));
+        if (alreadyHere) {
+            return roomService.getRoom(roomId);
+        }
+        RoomView room = roomService.joinRoom(token, roomId);
+        leaveOtherLobbies(user.getId(), roomId);
+        onRoomChanged(room);
+        return room;
+    }
 
     /** Oda kuruldu veya biri katıldı: lobi durumunu yayınlar, oda dolduysa sayacı başlatır. */
     public void onRoomChanged(RoomView room) {
@@ -265,6 +293,21 @@ public class LobbyService {
         publisher.toRoom(roomId, AuctionEvent.of(AuctionEvent.LOBBY_UPDATED, view));
     }
 
+    /** Kullanıcıyı keepRoomId dışındaki bütün bekleyen lobilerden çıkarır. */
+    private void leaveOtherLobbies(Long userId, Long keepRoomId) {
+        for (RoomView other : roomService.waitingRoomsOf(userId)) {
+            if (other.roomId().equals(keepRoomId)) {
+                continue;
+            }
+            try {
+                removeFromLobby(other.roomId(), userId, true);
+            } catch (RuntimeException e) {
+                log.warn("Kullanıcı eski lobisinden çıkarılamadı, oda={}, kullanıcı={}: {}",
+                        other.roomId(), userId, e.getMessage());
+            }
+        }
+    }
+
     private void onGraceEnd(Long roomId, Long userId) {
         try {
             removeFromLobby(roomId, userId, false);
@@ -387,7 +430,8 @@ public class LobbyService {
                         !state.offlineUntil.containsKey(p.userId()),
                         state.offlineUntil.get(p.userId())))
                 .toList();
-        return new LobbyView(room.roomId(), room.status(), room.conceptName(), room.startingBudget(), players,
+        return new LobbyView(room.roomId(), room.status(), room.conceptName(), room.startingBudget(),
+                room.privateRoom(), players,
                 state.deadlineMs, state.pausedRemainingMs != null, System.currentTimeMillis());
     }
 }
