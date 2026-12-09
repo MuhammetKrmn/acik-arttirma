@@ -4,7 +4,7 @@ import RoomCard from './RoomCard';
 import RenameButton from './RenameButton';
 
 // Ana menü. Konsept ve zorluk seçimi yok: konsepti oda kurulurken sunucu rastgele seçer.
-export default function MainMenu({ session, onJoined, onLogout, onRenamed }) {
+export default function MainMenu({ session, notice, onDismissNotice, onJoined, onLogout, onRenamed }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [creating, setCreating] = useState(false); // Oda Kur kartı açık mı?
@@ -43,6 +43,15 @@ export default function MainMenu({ session, onJoined, onLogout, onRenamed }) {
         </button>
       </div>
 
+      {notice && (
+        <div className="absolute top-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 bg-amber-950/90 border border-amber-500/60 text-amber-100 px-5 py-3 rounded-2xl font-bold shadow-xl animate-fade-in">
+          <span>⚠️ {notice}</span>
+          <button onClick={onDismissNotice} className="text-amber-300 hover:text-white" aria-label="Kapat">
+            ✕
+          </button>
+        </div>
+      )}
+
       <div className="flex-1 flex items-center justify-center px-10">
         {/* Hızlı Oyun kartı: Oda Kur açılınca küçülüp kaybolur */}
         <div
@@ -80,7 +89,7 @@ export default function MainMenu({ session, onJoined, onLogout, onRenamed }) {
           </div>
         </div>
 
-                <RoomCard
+        <RoomCard
           session={session}
           expanded={creating}
           onOpen={() => setCreating(true)}

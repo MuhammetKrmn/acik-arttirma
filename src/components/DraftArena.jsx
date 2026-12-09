@@ -12,7 +12,7 @@ import { BOTTOM_BAR_HEIGHT } from '../constants/draft';
 import { api } from '../api';
 import { socketService } from '../SocketService.js';
 import { arenaReducer, initialArenaState } from '../game/arenaReducer';
-import { avatarForSeat } from '../game/labels';
+import { avatarForSeat, reasonText } from '../game/labels';
 
 // Aynı anda sadece bir panel açık olabilir
 const PANEL = {
@@ -23,31 +23,73 @@ const PANEL = {
 
 // Oyun bitince sonuç ekranına geçmeden önce son kadroları görmek için bekleme
 const RESULT_DELAY_MS = 3000;
+// Oyun sunucuda bu kadar süre bulunamazsa beklemeyi bırakıp menüye dön (ör. sunucu yeniden başladı)
+const GAME_NOT_FOUND_GIVE_UP_MS = 15000;
+const NOT_FOUND_TEXT = 'Oyun sunucuda bulunamadı. Sunucu yeniden başlamış olabilir.';
+const CANCELLED_TEXT = 'Oyun bir sunucu sorunu yüzünden iptal edildi.';
 
-export default function DraftArena({ session, roomId, onFinished }) {
+export default function DraftArena({ session, roomId, onFinished, onAbandoned }) {
   const [state, dispatch] = useReducer(arenaReducer, initialArenaState);
   const [openPanel, setOpenPanel] = useState(null);
 
   // Bağlantı ve olaylar. Lobiden gelindiyse bağlantı zaten açık, sadece dinleyiciler değişir.
   useEffect(() => {
+    const token = session.playerToken;
     let alive = true;
     let retryId = null;
+    let notFoundSince = null; // GAME_NOT_STARTED ilk ne zaman geldi
+
+    const finishWith = (result) =>
+      dispatch({ type: 'event', event: { type: 'game_finished', data: result }, receivedAt: Date.now() });
+
+    // Oyun bellekte değil: bitmiş olabilir (sonuç vardır) ya da henüz kurulmamıştır.
+    const handleNotStarted = async () => {
+      try {
+        const result = await api.getResult(roomId, token);
+        if (alive) finishWith(result);
+        return;
+      } catch {
+        // Oyun bitmemiş (409) ya da ulaşılamıyor: aşağıda tekrar denenir.
+      }
+      if (!alive) return;
+      notFoundSince ??= Date.now();
+      if (Date.now() - notFoundSince >= GAME_NOT_FOUND_GIVE_UP_MS) {
+        onAbandoned(NOT_FOUND_TEXT);
+      } else {
+        retryId = setTimeout(resync, 1000);
+      }
+    };
+
     const resync = async () => {
       clearTimeout(retryId);
       try {
-        const live = await api.getLive(roomId);
-        if (alive) dispatch({ type: 'live', data: live, receivedAt: Date.now() });
+        const live = await api.getLive(roomId, token);
+        if (!alive) return;
+        notFoundSince = null;
+        dispatch({ type: 'live', data: live, receivedAt: Date.now() });
+        // Bitti ama sonuç gelmedi (game_finished olayı kaçırıldı): sonucu ayrıca iste.
+        if (live.finished && !live.result) {
+          const result = await api.getResult(roomId, token);
+          if (alive) finishWith(result);
+        }
       } catch (err) {
         if (!alive) return;
-        // Oyun sunucuda henüz kurulmadıysa 1 sn sonra tekrar sor.
-        if (err.code === 'GAME_NOT_STARTED') retryId = setTimeout(resync, 1000);
+        if (err.code === 'GAME_NOT_STARTED') handleNotStarted();
+        else if (err.code === 'GAME_CANCELLED') onAbandoned(CANCELLED_TEXT);
         else dispatch({ type: 'toast', text: err.message });
       }
     };
 
-    socketService.connect(session.playerToken, roomId, {
-      onRoomEvent: (event) => dispatch({ type: 'event', event, receivedAt: Date.now() }),
-      onPersonalEvent: (event) => dispatch({ type: 'rejected', data: event.data }),
+    socketService.connect(token, roomId, {
+      onRoomEvent: (event) => {
+        if (event.type === 'game_cancelled') onAbandoned(CANCELLED_TEXT);
+        else dispatch({ type: 'event', event, receivedAt: Date.now() });
+      },
+      onPersonalEvent: (event) => {
+        // bid_rejected fiyatı ve lideri düzeltir, withdraw_rejected sadece uyarı gösterir.
+        if (event.type === 'bid_rejected') dispatch({ type: 'rejected', data: event.data });
+        else dispatch({ type: 'toast', text: reasonText(event.data?.reason) });
+      },
       onError: (e) => dispatch({ type: 'toast', text: e.message }),
       onConnected: resync,
     });
@@ -57,7 +99,7 @@ export default function DraftArena({ session, roomId, onFinished }) {
       clearTimeout(retryId);
       socketService.setHandlers({});
     };
-  }, [roomId, session.playerToken]);
+  }, [roomId, session.playerToken, onAbandoned]);
 
   // Oyun bitti: kısa bir bekleyişten sonra sonuç ekranı
   useEffect(() => {
