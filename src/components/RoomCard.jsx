@@ -61,11 +61,6 @@ export default function RoomCard({ session, expanded, onOpen, onClose, onJoined,
     }
   }, []);
 
-  // Oda Kur açılınca konseptleri bir kere çek
-  useEffect(() => {
-    if (expanded && mode === 'create' && concepts === null && conceptsError === null) loadConcepts();
-  }, [expanded, mode, concepts, conceptsError, loadConcepts]);
-
   // Odaya Katıl açılınca animasyon bitince kutuya odaklan
   useEffect(() => {
     if (!expanded || mode !== 'join') return undefined;
@@ -76,6 +71,8 @@ export default function RoomCard({ session, expanded, onOpen, onClose, onJoined,
   const open = (m) => {
     setMode(m);
     setError(null);
+    // Oda Kur açılınca konseptleri bir kere çek (yüklenemediyse tekrar dene)
+    if (m === 'create' && concepts === null) loadConcepts();
     onOpen();
   };
 

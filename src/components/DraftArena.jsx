@@ -132,7 +132,7 @@ export default function DraftArena({ session, roomId, onFinished, onAbandoned })
   }));
   const myId = state.players.find((p) => p.userId === session.userId)?.roomPlayerId ?? null;
 
-  const { messages, showMessage } = useChatBubbles({ players, myId, incomingMessage: null });
+  const { messages, showMessage } = useChatBubbles({ players, myId });
 
   const cur = state.current;
   const secondsLeft = useCountdown(cur?.status === 'bidding' ? cur.deadlineLocal : null);

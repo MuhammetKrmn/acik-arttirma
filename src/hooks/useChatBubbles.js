@@ -3,7 +3,9 @@ import { BUBBLE_MS, DEMO_BOTS, QUICK_REPLIES } from '../constants/draft';
 
 // Oyuncuların yanında çıkan konuşma balonlarını yönetir.
 // messages: { [playerId]: { id, text } }
-export default function useChatBubbles({ players, myId, incomingMessage }) {
+// Hızlı mesajlar şimdilik sunucuya gitmiyor; backend iletmeye başlarsa gelen mesaj
+// olay dinleyicisinde (DraftArena) showMessage ile gösterilmeli, effect ile değil.
+export default function useChatBubbles({ players, myId }) {
   const [messages, setMessages] = useState({});
   const timersRef = useRef({});
 
@@ -28,11 +30,6 @@ export default function useChatBubbles({ players, myId, incomingMessage }) {
     const timers = timersRef.current;
     return () => Object.values(timers).forEach(clearTimeout);
   }, []);
-
-  // Sunucudan gelen mesaj: { playerId, text }
-  useEffect(() => {
-    if (incomingMessage) showMessage(incomingMessage.playerId, incomingMessage.text);
-  }, [incomingMessage, showMessage]);
 
   // Geliştirme modunda rakipler ara sıra rastgele hızlı mesaj atar
   useEffect(() => {
