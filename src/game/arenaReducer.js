@@ -87,6 +87,8 @@ function applyLive(state, live, receivedAt) {
     processed: live.processedAuctions,
     total: live.totalAuctions,
     phase: live.finished ? 'finished' : c ? 'auction' : state.phase,
+    // Backend /live'a sonucu eklediğinde (oyun bitince) doğrudan kullanılır.
+    result: live.result ?? state.result,
   };
 }
 

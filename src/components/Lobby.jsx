@@ -96,7 +96,7 @@ export default function Lobby({ session, room, onGameStarted, onLeave }) {
     let alive = true;
     const refresh = async () => {
       try {
-        const view = await api.getLobby(roomId);
+        const view = await api.getLobby(roomId, session.playerToken);
         if (alive) applyLobby(view, Date.now());
       } catch (err) {
         if (alive) setError(err.message);

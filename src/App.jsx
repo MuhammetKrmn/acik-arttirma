@@ -15,16 +15,27 @@ export default function App() {
   const [screen, setScreen] = useState(() => (loadSession() ? 'verify' : 'login'));
   const [room, setRoom] = useState(null); // RoomView (lobi için) veya { roomId }
   const [result, setResult] = useState(null);
+  const [notice, setNotice] = useState(null); // ana menüde gösterilecek bilgi (ör. oyun iptal edildi)
 
   const goMenu = useCallback(() => {
     socketService.disconnect();
     saveActiveRoomId(null);
     setRoom(null);
     setResult(null);
+    setNotice(null);
     setScreen('menu');
   }, []);
 
-    // Açılışta kayıtlı oturumu sunucuda doğrula: 200 -> menü (ad güncellenir), 401 -> giriş ekranı.
+  // Oyun sunucuda yok ya da iptal edildi: menüye dön ve sebebini göster.
+  const abandonGame = useCallback(
+    (text) => {
+      goMenu();
+      setNotice(text);
+    },
+    [goMenu],
+  );
+
+  // Açılışta kayıtlı oturumu sunucuda doğrula: 200 -> menü (ad güncellenir), 401 -> giriş ekranı.
   useEffect(() => {
     if (screen !== 'verify' || !session) return undefined;
     let alive = true;
@@ -66,7 +77,7 @@ export default function App() {
 
     (async () => {
       try {
-        const lobby = await api.getLobby(roomId);
+        const lobby = await api.getLobby(roomId, session.playerToken);
         const mine = lobby.players.some((p) => p.userId === session.userId);
         if (!alive) return;
         if (!mine) {
@@ -80,8 +91,10 @@ export default function App() {
             players: lobby.players,
           });
           setScreen('lobby');
+        } else if (lobby.status === 'CANCELLED') {
+          abandonGame('Önceki oyunun iptal edildi.');
         } else if (lobby.status === 'FINISHED') {
-          const res = await api.getResult(roomId);
+          const res = await api.getResult(roomId, session.playerToken);
           if (!alive) return;
           setResult(res);
           setScreen('result');
@@ -97,7 +110,7 @@ export default function App() {
     return () => {
       alive = false;
     };
-  }, [screen, session, goMenu]);
+  }, [screen, session, goMenu, abandonGame]);
 
   const handleLoggedIn = (s) => {
     saveSession(s);
@@ -113,8 +126,8 @@ export default function App() {
     setRoom(null);
     setScreen('login');
   }, []);
- 
-    const handleRenamed = useCallback(
+
+  const handleRenamed = useCallback(
     (username) => {
       const updated = { ...session, username };
       saveSession(updated);
@@ -147,13 +160,24 @@ export default function App() {
   }
 
   if (screen === 'lobby' && room) {
-        return <Lobby session={session} room={room} onGameStarted={handleGameStarted} onLeave={goMenu} />;
+    return <Lobby session={session} room={room} onGameStarted={handleGameStarted} onLeave={goMenu} />;
   }
   if (screen === 'arena' && room) {
-    return <DraftArena session={session} roomId={room.roomId} onFinished={handleFinished} />;
+    return (
+      <DraftArena session={session} roomId={room.roomId} onFinished={handleFinished} onAbandoned={abandonGame} />
+    );
   }
   if (screen === 'result' && result) {
     return <ResultScreen result={result} session={session} onBackToMenu={goMenu} />;
   }
-  return <MainMenu session={session} onJoined={handleJoined} onLogout={handleLogout} onRenamed={handleRenamed} />;
+  return (
+    <MainMenu
+      session={session}
+      notice={notice}
+      onDismissNotice={() => setNotice(null)}
+      onJoined={handleJoined}
+      onLogout={handleLogout}
+      onRenamed={handleRenamed}
+    />
+  );
 }

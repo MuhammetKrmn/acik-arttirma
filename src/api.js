@@ -57,18 +57,18 @@ export const api = {
   guestLogin: (username) => request('/api/guests', { method: 'POST', body: { username } }),
   /** Açık odaya sokar, yoksa oda kurar. RoomView döner. */
   quickJoin: (token) => request('/api/rooms/quick-join', { method: 'POST', token }),
-  /** LobbyView */
-  getLobby: (roomId) => request(`/api/rooms/${roomId}/lobby`),
+  /** LobbyView. Token gönderilir: backend bu ucu üyelere kısıtlayacak. */
+  getLobby: (roomId, token) => request(`/api/rooms/${roomId}/lobby`, { token }),
   /** Hazırım / İptal. LobbyView döner. */
   setReady: (roomId, token, ready) => request(`/api/rooms/${roomId}/ready`, { method: 'POST', token, body: { ready } }),
   /** LiveStateView (oyun sürerken) */
-  getLive: (roomId) => request(`/api/rooms/${roomId}/live`),
-  /** GameResultView (oyun bitince) */
-   getResult: (roomId) => request(`/api/rooms/${roomId}/result`),
+  getLive: (roomId, token) => request(`/api/rooms/${roomId}/live`, { token }),
+  /** GameResultView (oyun bitince). Oyun bitmediyse 409 GAME_NOT_FINISHED. */
+  getResult: (roomId, token) => request(`/api/rooms/${roomId}/result`, { token }),
   /** Oturum doğrulama: { userId, username, guest }. Token geçersizse ApiError (status 401). */
   getMe: (token) => request('/api/guests/me', { token }),
   /** İsim değiştir (2-20 karakter): { userId, username, guest }. INVALID_USERNAME dönebilir. */
-    renameMe: (token, username) => request('/api/guests/me', { method: 'PATCH', token, body: { username } }),
+  renameMe: (token, username) => request('/api/guests/me', { method: 'PATCH', token, body: { username } }),
   /** Oynanabilir konseptler: [{ conceptId, conceptName, description, photoUrl }] (description ve photoUrl null olabilir) */
   getConcepts: () => request('/api/concepts'),
   /** Özel oda kur. conceptId null/undefined ise gövde gönderilmez, konsept sunucuda rastgele seçilir. RoomView döner. */
