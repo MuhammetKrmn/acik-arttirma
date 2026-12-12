@@ -108,11 +108,23 @@ public class LobbyService {
     }
 
     /**
-     * "Odaya Katıl": oda koduyla (roomId) katılır. Zaten o odadaysan hata vermez, odayı döner.
-     * Başka bir lobide bekliyorsan katıldıktan sonra oradan çıkarılırsın.
+     * "Odaya Katıl": oda koduyla katılır (büyük/küçük harf ve boşluk farketmez). Zaten o odadaysan
+     * hata vermez, odayı döner. Başka bir lobide bekliyorsan katıldıktan sonra oradan çıkarılırsın.
      */
-    public RoomView joinByCode(String token, Long roomId) {
+    public RoomView joinByCode(String token, String code) {
         User user = guestService.authenticate(token);
+        Long roomId = roomService.roomIdForCode(code);
+        return joinAndLeaveOthers(token, user, roomId);
+    }
+
+    /** roomId ile katılma: sadece herkese açık odalar. Özel oda 404 döner (var olduğu sızmasın). */
+    public RoomView joinById(String token, Long roomId) {
+        User user = guestService.authenticate(token);
+        roomService.requirePublicRoom(roomId);
+        return joinAndLeaveOthers(token, user, roomId);
+    }
+
+    private RoomView joinAndLeaveOthers(String token, User user, Long roomId) {
         boolean alreadyHere = roomService.waitingRoomsOf(user.getId()).stream()
                 .anyMatch(r -> r.roomId().equals(roomId));
         if (alreadyHere) {
@@ -430,7 +442,7 @@ public class LobbyService {
                         !state.offlineUntil.containsKey(p.userId()),
                         state.offlineUntil.get(p.userId())))
                 .toList();
-        return new LobbyView(room.roomId(), room.status(), room.conceptName(), room.startingBudget(),
+        return new LobbyView(room.roomId(), room.roomCode(), room.status(), room.conceptName(), room.startingBudget(),
                 room.privateRoom(), players,
                 state.deadlineMs, state.pausedRemainingMs != null, System.currentTimeMillis());
     }

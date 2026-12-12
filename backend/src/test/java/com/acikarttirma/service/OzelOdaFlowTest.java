@@ -3,6 +3,8 @@ package com.acikarttirma.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -10,8 +12,10 @@ import com.acikarttirma.dto.ConceptView;
 import com.acikarttirma.dto.GuestResponse;
 import com.acikarttirma.dto.RoomView;
 import com.acikarttirma.exception.ApiException;
+import com.acikarttirma.model.RoomCodes;
 import com.acikarttirma.model.enums.RoomStatus;
 import java.util.List;
+import java.util.Locale;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,13 +23,15 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 
-/** F11c: konsept listesi, Oda Kur (özel oda), Odaya Katıl (oda koduyla), başka lobiden otomatik çıkış. */
+/** Konsept listesi, Oda Kur (özel oda), Odaya Katıl (oda koduyla), başka lobiden otomatik çıkış. */
 @SpringBootTest
 @ActiveProfiles("dev")
 @Import(FlowTestSupport.RecorderConfig.class)
 class OzelOdaFlowTest extends FlowTestSupport {
 
     private static final long OLMAYAN_ID = 999_999_999L;
+    /** Alfabede 0 olmadığı için böyle bir kod hiç üretilmez. */
+    private static final String OLMAYAN_KOD = "000000";
 
     @Autowired
     private LobbyService lobbyService;
@@ -77,6 +83,16 @@ class OzelOdaFlowTest extends FlowTestSupport {
     }
 
     @Test
+    void odaKoduAltiKarakterVeAlfabedenUretilir() {
+        RoomView oda = ozelOdaKur(yeniMisafir());
+
+        assertNotNull(oda.roomCode());
+        assertEquals(RoomCodes.LENGTH, oda.roomCode().length());
+        assertTrue(oda.roomCode().chars().allMatch(ch -> RoomCodes.ALPHABET.indexOf(ch) >= 0));
+        assertEquals(oda.roomCode(), lobbyService.getLobby(oda.roomId()).roomCode());
+    }
+
+    @Test
     void ozelOdaHizliEslesmedeVeAcikOdaListesindeGorunmez() {
         GuestResponse a = yeniMisafir();
         GuestResponse b = yeniMisafir();
@@ -86,29 +102,57 @@ class OzelOdaFlowTest extends FlowTestSupport {
 
         assertNotEquals(ozelOda, hizli.roomId(), "hızlı eşleşme özel odaya sokmaz");
         assertFalse(hizli.privateRoom());
-        assertTrue(roomService.listOpenRooms().stream().noneMatch(r -> r.roomId().equals(ozelOda)));
+        List<RoomView> acikOdalar = roomService.listOpenRooms();
+        assertTrue(acikOdalar.stream().noneMatch(r -> r.roomId().equals(ozelOda)));
+        assertTrue(acikOdalar.stream().allMatch(r -> r.roomCode() == null), "açık listede kod gösterilmez");
     }
 
     @Test
     void odaKoduylaOzelOdayaKatilinir() {
         GuestResponse a = yeniMisafir();
         GuestResponse b = yeniMisafir();
-        Long ozelOda = ozelOdaKur(a).roomId();
+        RoomView ozelOda = ozelOdaKur(a);
 
-        RoomView oda = lobbyService.joinByCode(b.playerToken(), ozelOda);
+        RoomView oda = lobbyService.joinByCode(b.playerToken(), ozelOda.roomCode());
 
-        assertEquals(ozelOda, oda.roomId());
+        assertEquals(ozelOda.roomId(), oda.roomId());
         assertEquals(2, oda.players().size());
+    }
+
+    @Test
+    void odaKoduKucukHarfVeBoslukluYazilabilir() {
+        GuestResponse a = yeniMisafir();
+        GuestResponse b = yeniMisafir();
+        RoomView ozelOda = ozelOdaKur(a);
+        String kod = ozelOda.roomCode();
+        String yazilan = "  " + kod.substring(0, 3).toLowerCase(Locale.ROOT) + " " + kod.substring(3) + " ";
+
+        RoomView oda = lobbyService.joinByCode(b.playerToken(), yazilan);
+
+        assertEquals(ozelOda.roomId(), oda.roomId());
+    }
+
+    @Test
+    void ozelOdayaRoomIdIleKatilinamaz() {
+        GuestResponse a = yeniMisafir();
+        GuestResponse b = yeniMisafir();
+        RoomView ozelOda = ozelOdaKur(a);
+
+        ApiException e = assertThrows(ApiException.class,
+                () -> lobbyService.joinById(b.playerToken(), ozelOda.roomId()));
+
+        assertEquals("ROOM_NOT_FOUND", e.getCode(), "403 değil 404: oda var mı yok mu sızmasın");
+        assertEquals(1, roomService.getRoom(ozelOda.roomId()).players().size());
     }
 
     @Test
     void ayniOdayaTekrarKatilmakHataVermez() {
         GuestResponse a = yeniMisafir();
-        Long ozelOda = ozelOdaKur(a).roomId();
+        RoomView ozelOda = ozelOdaKur(a);
 
-        RoomView tekrar = lobbyService.joinByCode(a.playerToken(), ozelOda);
+        RoomView tekrar = lobbyService.joinByCode(a.playerToken(), ozelOda.roomCode());
 
-        assertEquals(ozelOda, tekrar.roomId());
+        assertEquals(ozelOda.roomId(), tekrar.roomId());
         assertEquals(1, tekrar.players().size());
     }
 
@@ -130,13 +174,13 @@ class OzelOdaFlowTest extends FlowTestSupport {
         GuestResponse a = yeniMisafir();
         GuestResponse b = yeniMisafir();
         GuestResponse c = yeniMisafir();
-        Long ozelOda = ozelOdaKur(a).roomId();
+        RoomView ozelOda = ozelOdaKur(a);
         Long hizliOda = kaydet(lobbyService.quickJoin(b.playerToken())).roomId();
         kaydet(lobbyService.quickJoin(c.playerToken()));
 
-        lobbyService.joinByCode(b.playerToken(), ozelOda);
+        lobbyService.joinByCode(b.playerToken(), ozelOda.roomCode());
 
-        assertEquals(2, roomService.getRoom(ozelOda).players().size());
+        assertEquals(2, roomService.getRoom(ozelOda.roomId()).players().size());
         assertEquals(1, roomService.getRoom(hizliOda).players().size(), "b eski odadan çıktı, c kaldı");
     }
 
@@ -149,7 +193,15 @@ class OzelOdaFlowTest extends FlowTestSupport {
         assertEquals("CONCEPT_NOT_FOUND", konsept.getCode());
 
         ApiException oda = assertThrows(ApiException.class,
-                () -> lobbyService.joinByCode(a.playerToken(), OLMAYAN_ID));
+                () -> lobbyService.joinByCode(a.playerToken(), OLMAYAN_KOD));
         assertEquals("ROOM_NOT_FOUND", oda.getCode());
+
+        ApiException bos = assertThrows(ApiException.class,
+                () -> lobbyService.joinByCode(a.playerToken(), "   "));
+        assertEquals("ROOM_NOT_FOUND", bos.getCode());
+
+        RoomView hizli = kaydet(lobbyService.quickJoin(a.playerToken()));
+        assertNull(roomService.listOpenRooms().stream()
+                .filter(r -> r.roomId().equals(hizli.roomId())).findFirst().orElseThrow().roomCode());
     }
 }

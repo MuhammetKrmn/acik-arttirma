@@ -43,6 +43,10 @@ public class Room {
     @Column(name = "is_private", nullable = false)
     private boolean privateRoom;
 
+    /** Oda kodu: oyuncular odaya bununla katılır (roomId ile değil). Oluşturulurken üretilir. */
+    @Column(name = "room_code", nullable = false, unique = true, length = 8)
+    private String roomCode = RoomCodes.random();
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -75,6 +79,9 @@ public class Room {
     public int getStartingBudget() { return startingBudget; }
     public Long getSeed() { return seed; }
     public boolean isPrivateRoom() { return privateRoom; }
+    public String getRoomCode() { return roomCode; }
+    /** Çok düşük ihtimalle başka bir odanın koduyla çakışırsa yeni kod üretir. */
+    public void regenerateRoomCode() { this.roomCode = RoomCodes.random(); }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getFinishedAt() { return finishedAt; }
     public void setFinishedAt(Instant finishedAt) { this.finishedAt = finishedAt; }

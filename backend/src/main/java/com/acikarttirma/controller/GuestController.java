@@ -4,6 +4,8 @@ import com.acikarttirma.dto.GuestProfile;
 import com.acikarttirma.dto.GuestRequest;
 import com.acikarttirma.dto.GuestResponse;
 import com.acikarttirma.service.GuestService;
+import com.acikarttirma.service.RateLimiter;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,15 +24,21 @@ public class GuestController {
     private static final String TOKEN_HEADER = "X-Player-Token";
 
     private final GuestService guestService;
+    private final RateLimiter rateLimiter;
 
-    public GuestController(GuestService guestService) {
+    public GuestController(GuestService guestService, RateLimiter rateLimiter) {
         this.guestService = guestService;
+        this.rateLimiter = rateLimiter;
     }
 
-    /** Misafir hesabı aç: kullanıcı adı ver, userId ve playerToken al. Ad tekil olmak zorunda değil. */
+    /**
+     * Misafir hesabı aç: kullanıcı adı ver, userId ve playerToken al. Ad tekil olmak zorunda değil.
+     * IP başına dakikada 10 hesap, aşılırsa 429 RATE_LIMITED.
+     */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public GuestResponse login(@Valid @RequestBody GuestRequest request) {
+    public GuestResponse login(@Valid @RequestBody GuestRequest request, HttpServletRequest httpRequest) {
+        rateLimiter.guestCreate(httpRequest);
         return guestService.login(request.username());
     }
 

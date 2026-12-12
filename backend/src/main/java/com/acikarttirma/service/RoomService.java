@@ -5,6 +5,7 @@ import com.acikarttirma.dto.RoomView;
 import com.acikarttirma.exception.ApiException;
 import com.acikarttirma.model.Concept;
 import com.acikarttirma.model.Room;
+import com.acikarttirma.model.RoomCodes;
 import com.acikarttirma.model.RoomPlayer;
 import com.acikarttirma.model.User;
 import com.acikarttirma.model.enums.RoomStatus;
@@ -70,7 +71,11 @@ public class RoomService {
         User user = guestService.authenticate(token);
         long seed = requestedSeed != null ? requestedSeed : ThreadLocalRandom.current().nextLong();
         Concept concept = conceptId != null ? playableConcept(conceptId) : pickConcept(seed);
-        Room room = roomRepository.save(new Room(concept, STARTING_BUDGET, seed, privateRoom));
+        Room room = new Room(concept, STARTING_BUDGET, seed, privateRoom);
+        while (roomRepository.existsByRoomCode(room.getRoomCode())) {
+            room.regenerateRoomCode();
+        }
+        room = roomRepository.save(room);
         roomPlayerRepository.save(new RoomPlayer(room, user, (short) 1, STARTING_BUDGET));
         return toView(room);
     }
@@ -169,6 +174,49 @@ public class RoomService {
                 .toList();
     }
 
+    /** Odaya Katıl: kodun ait olduğu oda. Bulunamazsa 404 ROOM_NOT_FOUND. */
+    @Transactional(readOnly = true)
+    public Long roomIdForCode(String code) {
+        String normalized = RoomCodes.normalize(code);
+        if (normalized.isEmpty()) {
+            throw roomNotFound();
+        }
+        return roomRepository.findByRoomCode(normalized).map(Room::getId).orElseThrow(RoomService::roomNotFound);
+    }
+
+    /**
+     * roomId ile katılma sadece herkese açık odalarda. Özel odada 404 döner, 403 değil:
+     * 403 odanın var olduğunu sızdırırdı.
+     */
+    @Transactional(readOnly = true)
+    public void requirePublicRoom(Long roomId) {
+        Room room = roomRepository.findById(roomId).orElseThrow(RoomService::roomNotFound);
+        if (room.isPrivateRoom()) {
+            throw roomNotFound();
+        }
+    }
+
+    /**
+     * Oda bilgisi uçları (oda, lobi, canlı durum, sonuç) için: token geçerli olmalı ve kullanıcı
+     * odanın oyuncusu olmalı. Token yoksa 401, oda yoksa 404, odada değilse 403 NOT_IN_ROOM.
+     */
+    @Transactional(readOnly = true)
+    public void requireMember(String token, Long roomId) {
+        User user = guestService.authenticate(token);
+        if (!roomRepository.existsById(roomId)) {
+            throw roomNotFound();
+        }
+        if (roomPlayerRepository.findByRoom_IdAndUser_Id(roomId, user.getId()).isEmpty()) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "NOT_IN_ROOM", "Bu odanın oyuncusu değilsin");
+        }
+    }
+
+    /** WebSocket aboneliği için: kullanıcı bu odanın oyuncusu mu? */
+    @Transactional(readOnly = true)
+    public boolean isMember(Long userId, Long roomId) {
+        return roomPlayerRepository.findByRoom_IdAndUser_Id(roomId, userId).isPresent();
+    }
+
     @Transactional(readOnly = true)
     public RoomView getRoom(Long roomId) {
         Room room = roomRepository.findById(roomId).orElseThrow(RoomService::roomNotFound);
@@ -178,8 +226,9 @@ public class RoomService {
     /** Katılıma açık (LOBBY), herkese açık odalar. Özel odalar listelenmez. */
     @Transactional(readOnly = true)
     public List<RoomView> listOpenRooms() {
-        return roomRepository.findByStatusAndPrivateRoomFalse(RoomStatus.LOBBY).stream().map(this::toView).toList();
-    }
+        return roomRepository.findByStatusAndPrivateRoomFalse(RoomStatus.LOBBY).stream()
+                .map(room -> toView(room, false))
+                .toList();    }
 
     /** Oda Kur ekranı için oynanabilir konseptler (aktif ve kart havuzu eksiksiz), ID sırasıyla. */
     @Transactional(readOnly = true)
@@ -233,12 +282,17 @@ public class RoomService {
     }
 
     private RoomView toView(Room room) {
+        return toView(room, true);
+    }
+
+    /** withCode: false ise oda kodu gizlenir (açık oda listesi gibi herkese açık cevaplar için). */
+    private RoomView toView(Room room, boolean withCode) {
         List<RoomView.PlayerView> players = roomPlayerRepository.findByRoom_IdOrderBySeatNumber(room.getId())
                 .stream()
                 .map(p -> new RoomView.PlayerView(p.getId(), p.getUser().getId(), p.getSeatNumber(),
                         p.getUser().getUsername(), p.getCurrentBudget()))
                 .toList();
-        return new RoomView(room.getId(), room.getStatus(), room.getConcept().getConceptName(),
-                room.getStartingBudget(), room.isPrivateRoom(), players);
+        return new RoomView(room.getId(), withCode ? room.getRoomCode() : null, room.getStatus(),
+                room.getConcept().getConceptName(), room.getStartingBudget(), room.isPrivateRoom(), players);
     }
 }
