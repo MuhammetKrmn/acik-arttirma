@@ -5,3 +5,18 @@ spring:
   flyway:
     locations: classpath:db/migration,classpath:db/dev
     out-of-order: true
+  # ws-test.html sadece dev'de sunulur (dev-static klasoru).
+  web:
+    resources:
+      static-locations: classpath:/static/,classpath:/dev-static/
+
+# Hata ayiklama icin: POST /api/rooms govdesindeki seed sadece dev'de kabul edilir.
+app:
+  allow-client-seed: true
+
+# Swagger sadece dev'de acik.
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true

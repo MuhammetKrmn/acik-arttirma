@@ -31,8 +31,8 @@ cd backend
 
 Windows PowerShell'de `./mvnw` yerine `.\mvnw` yazılır. Konsolda `Started AcikArttirmaApplication` yazısını bekle.
 
-- Swagger UI: http://localhost:8080/swagger-ui.html
-- Basit WebSocket test sayfası: http://localhost:8080/ws-test.html
+- Swagger UI: http://localhost:8080/swagger-ui.html (sadece dev profilinde)
+- Basit WebSocket test sayfası: http://localhost:8080/ws-test.html (sadece dev profilinde)
 - Veritabanı: `localhost:5433` (yerel PostgreSQL ile çakışmasın diye 5433), db/kullanıcı/şifre: `auction`
 
 ### Veritabanını sıfırlama
@@ -62,13 +62,13 @@ cd backend
 ./mvnw clean test
 ```
 
-67 test geçmelidir. Kural motoru testleri Docker gerektirmez. Entegrasyon testleri için Docker'daki PostgreSQL açık olmalıdır.
+107 test geçmelidir. Kural motoru testleri Docker gerektirmez. Entegrasyon testleri için Docker'daki PostgreSQL açık olmalıdır.
 
 ## API ve olay sözleşmesi
 
 REST uçları, WebSocket olayları, hata kodları ve örnek mesajlar: [docs/olay-sozlesmesi.md](docs/olay-sozlesmesi.md).
 
-Kısa akış: `POST /api/guests` → `POST /api/rooms` / `join` → `POST /api/rooms/{id}/start` → WebSocket `ws://localhost:8080/ws` (başlık `X-Player-Token`) → `GET /api/rooms/{id}/result`.
+Kısa akış: `POST /api/guests` → `POST /api/rooms/quick-join` veya `POST /api/rooms` / `join-by-code` → WebSocket `ws://localhost:8080/ws` (başlık `X-Player-Token`), `/topic/rooms/{id}`'e abone ol → herkes hazır olunca oyun başlar → `GET /api/rooms/{id}/result`.
 
 ## Dev verisi
 

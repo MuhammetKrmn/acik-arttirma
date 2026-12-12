@@ -18,6 +18,12 @@ public interface RoomRepository extends JpaRepository<Room, Long> {
     /** Hızlı eşleşme: herkese açık odalar, en eskisi önce (süre sınırı yok, terk edilen odaları lobi temizler). */
     List<Room> findByStatusAndPrivateRoomFalseOrderByIdAsc(RoomStatus status);
 
+    /** Yeni oda kodunun başka bir odada kullanılıp kullanılmadığı. */
+    boolean existsByRoomCode(String roomCode);
+
+    /** Odaya Katıl: kodu verilen oda. Kod büyük harfle saklanır. */
+    Optional<Room> findByRoomCode(String roomCode);
+
     /** Katılma ve çıkma sırasında odayı kilitler: iki kişi aynı anda 3. oyuncu olamaz. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from Room r where r.id = :id")
