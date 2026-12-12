@@ -5,6 +5,19 @@ import { WS_URL } from './api';
 // ekran değişince bağlantı kopmaz, sadece olayları dinleyen fonksiyonlar (handlers) değişir.
 // Bağlantı koparsa kütüphane 3 sn'de bir yeniden bağlanır ve onConnected tekrar çağrılır
 // (ekran bu anda kendini REST ile senkronlar).
+// STOMP ERROR mesajının başındaki koda göre oyuncuya gösterilecek metin.
+function stompErrorText(code, serverText) {
+  switch (code) {
+    case 'NOT_IN_ROOM':
+      return 'Bu odanın oyuncusu değilsin.';
+    case 'FORBIDDEN_DESTINATION':
+      return 'Sunucu bağlantıyı reddetti.';
+    default:
+      // Token hatası gibi kodsuz mesajlarda sunucunun Türkçe metni gösterilir.
+      return serverText || 'Sunucu bağlantıyı kapattı.';
+  }
+}
+
 class SocketService {
   constructor() {
     this.client = null;
@@ -36,8 +49,15 @@ class SocketService {
         client.subscribe('/user/queue/errors', (m) => this.handlers.onError?.(JSON.parse(m.body)));
         this.handlers.onConnected?.();
       },
+      // Sunucu çerçeveyi reddetti (geçersiz token, odada değilsin, izinsiz adres) ve bağlantıyı kapatıyor.
+      // Tekrar bağlanmak aynı hatayı verir: döngüye girmemek için dur ve ekrana haber ver.
       onStompError: (frame) => {
-        console.error('STOMP hatası:', frame.headers['message']);
+        const text = frame.headers['message'] ?? '';
+        console.error('STOMP hatası:', text);
+        // Oda kuralları "NOT_IN_ROOM: ..." biçiminde gelir, token hatasında kod yoktur (sadece metin).
+        const code = text.match(/\b([A-Z][A-Z_]{2,}):/)?.[1] ?? 'STOMP_ERROR';
+        this.disconnect();
+        this.handlers.onError?.({ code, message: stompErrorText(code, text), fatal: true });
       },
     });
     this.client = client;

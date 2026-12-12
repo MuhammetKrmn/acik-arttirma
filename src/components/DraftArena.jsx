@@ -90,7 +90,10 @@ export default function DraftArena({ session, roomId, onFinished, onAbandoned })
         if (event.type === 'bid_rejected') dispatch({ type: 'rejected', data: event.data });
         else dispatch({ type: 'toast', text: reasonText(event.data?.reason) });
       },
-      onError: (e) => dispatch({ type: 'toast', text: e.message }),
+      onError: (e) => {
+        if (e.fatal) onAbandoned(e.message);
+        else dispatch({ type: 'toast', text: e.message });
+      },
       onConnected: resync,
     });
 

@@ -74,8 +74,8 @@ export const api = {
   /** Özel oda kur. conceptId null/undefined ise gövde gönderilmez, konsept sunucuda rastgele seçilir. RoomView döner. */
   createRoom: (token, conceptId) =>
     request('/api/rooms', { method: 'POST', token, body: conceptId != null ? { conceptId } : undefined }),
-  /** Oda koduyla katıl (kod = roomId). RoomView döner. */
-  joinRoom: (token, roomId) => request(`/api/rooms/${roomId}/join`, { method: 'POST', token }),
+  /** Oda koduyla katıl: 6 karakter, harf + rakam (ör. K7M2QX). RoomView döner. */
+  joinByCode: (token, code) => request('/api/rooms/join-by-code', { method: 'POST', token, body: { code } }),
   /** Lobiden çık. 204 döner (gövdesiz). */
   leaveRoom: (token, roomId) => request(`/api/rooms/${roomId}/leave`, { method: 'POST', token }),
 };
