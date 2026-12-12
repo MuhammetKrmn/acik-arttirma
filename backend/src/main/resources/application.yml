@@ -28,6 +28,9 @@ server:
 app:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:*,http://127.0.0.1:*}
+  # İstemcinin gönderdiği seed kabul edilsin mi? Prod'da kapalı (seed bilinirse kart çekilişi
+  # önceden hesaplanabilir). Sadece dev profilinde açılır.
+  allow-client-seed: false
 
 management:
   endpoints:
@@ -41,6 +44,10 @@ management:
     db:
       enabled: false
 
+# Swagger canlıda kapalı (API haritası herkese açık olmasın). dev profilinde açılır.
 springdoc:
+  api-docs:
+    enabled: false
   swagger-ui:
+    enabled: false
     path: /swagger-ui.html

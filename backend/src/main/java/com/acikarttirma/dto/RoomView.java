@@ -4,11 +4,13 @@ import com.acikarttirma.model.enums.RoomStatus;
 import java.util.List;
 
 /**
- * Odanın herkese açık görünümü. Kart, sıra ve reyting bilgisi içermez.
- * privateRoom: "Oda Kur" ile kurulan özel oda, sadece oda koduyla (roomId) girilir.
+ * Odanın görünümü. Kart, sıra ve reyting bilgisi içermez.
+ * roomCode: odaya katılma kodu. Sadece odanın üyelerine gösterilir, açık oda listesinde null'dır.
+ * privateRoom: "Oda Kur" ile kurulan özel oda, sadece oda koduyla girilir.
  */
 public record RoomView(
         Long roomId,
+        String roomCode,
         RoomStatus status,
         String conceptName,
         int startingBudget,

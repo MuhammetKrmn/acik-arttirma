@@ -1,6 +1,7 @@
 package com.acikarttirma.controller;
 
 import com.acikarttirma.dto.CreateRoomRequest;
+import com.acikarttirma.dto.JoinByCodeRequest;
 import com.acikarttirma.dto.LiveStateView;
 import com.acikarttirma.dto.LobbyView;
 import com.acikarttirma.dto.ReadyRequest;
@@ -8,7 +9,10 @@ import com.acikarttirma.dto.RoomView;
 import com.acikarttirma.service.AuctionOrchestrator;
 import com.acikarttirma.service.LobbyService;
 import com.acikarttirma.service.RoomService;
+import com.acikarttirma.service.RateLimiter;
 import java.util.List;
+import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -28,37 +32,56 @@ public class RoomController {
     private final RoomService roomService;
     private final AuctionOrchestrator auctionOrchestrator;
     private final LobbyService lobbyService;
+    private final RateLimiter rateLimiter;
+    private final boolean allowClientSeed;
 
     public RoomController(RoomService roomService, AuctionOrchestrator auctionOrchestrator,
-                          LobbyService lobbyService) {
+                          LobbyService lobbyService, RateLimiter rateLimiter,
+                          @Value("${app.allow-client-seed:false}") boolean allowClientSeed) {
         this.roomService = roomService;
         this.auctionOrchestrator = auctionOrchestrator;
         this.lobbyService = lobbyService;
+        this.rateLimiter = rateLimiter;
+        this.allowClientSeed = allowClientSeed;
     }
 
-    /** "Oda Kur": özel oda. Gövde isteğe bağlı: { "conceptId": 5 } (yoksa konsept rastgele). */
+    /**
+     * "Oda Kur": özel oda. Gövde isteğe bağlı: { "conceptId": 5 } (yoksa konsept rastgele).
+     * seed sadece app.allow-client-seed=true iken (dev) kullanılır, prod'da yok sayılır.
+     */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public RoomView create(@RequestHeader(value = TOKEN_HEADER, required = false) String token,
                            @RequestBody(required = false) CreateRoomRequest request) {
-        Long seed = request != null ? request.seed() : null;
+        rateLimiter.roomCreate(token);
+        Long seed = request != null && allowClientSeed ? request.seed() : null;
         Long conceptId = request != null ? request.conceptId() : null;
         return lobbyService.createPrivateRoom(token, seed, conceptId);
     }
 
-    /** "Odaya Katıl": oda koduyla (roomId). Zaten o odadaysan odayı döner, başka lobideysen oradan çıkarır. */
-    /** Tek tıkla eşleşme: açık odaya sokar, yoksa oda kurar. Frontend'in kullanacağı yol budur. */
+    /** Tek tıkla eşleşme: açık odaya sokar, yoksa oda kurar. */
     @PostMapping("/quick-join")
     public RoomView quickJoin(@RequestHeader(value = TOKEN_HEADER, required = false) String token) {
         return lobbyService.quickJoin(token);
     }
 
+    /**
+     * "Odaya Katıl": { "code": "K7M2QX" }. Zaten o odadaysan odayı döner, başka lobideysen oradan çıkarır.
+     * Kod bulunamazsa 404 ROOM_NOT_FOUND.
+     */
+    @PostMapping("/join-by-code")
+    public RoomView joinByCode(@RequestHeader(value = TOKEN_HEADER, required = false) String token,
+                               @Valid @RequestBody JoinByCodeRequest request) {
+        rateLimiter.joinByCode(token);
+        return lobbyService.joinByCode(token, request.code());
+    }
+
+    /** roomId ile katılma: sadece herkese açık odalar. Özel oda için 404 ROOM_NOT_FOUND. */
     @PostMapping("/{roomId}/join")
     public RoomView join(@RequestHeader(value = TOKEN_HEADER, required = false) String token,
                          @PathVariable Long roomId) {
-        return lobbyService.joinByCode(token, roomId);
+        return lobbyService.joinById(token, roomId);
     }
-
     /** Lobiden çık (oyun başlamadan). Oda boşalırsa silinir. Oyun başladıysa 409 GAME_ALREADY_STARTED. */
     @PostMapping("/{roomId}/leave")
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -67,8 +90,11 @@ public class RoomController {
         lobbyService.leave(roomId, token);
     }
 
+    /** Odanın görünümü. Sadece odanın oyuncuları görebilir. */
     @GetMapping("/{roomId}")
-    public RoomView get(@PathVariable Long roomId) {
+    public RoomView get(@RequestHeader(value = TOKEN_HEADER, required = false) String token,
+                        @PathVariable Long roomId) {
+        roomService.requireMember(token, roomId);
         return roomService.getRoom(roomId);
     }
 
@@ -80,7 +106,9 @@ public class RoomController {
 
     /** Lobinin anlık durumu: oyuncular, kim hazır, oyunun kendiliğinden başlayacağı an. */
     @GetMapping("/{roomId}/lobby")
-    public LobbyView lobby(@PathVariable Long roomId) {
+    public LobbyView lobby(@RequestHeader(value = TOKEN_HEADER, required = false) String token,
+                           @PathVariable Long roomId) {
+        roomService.requireMember(token, roomId);
         return lobbyService.getLobby(roomId);
     }
 
@@ -93,18 +121,13 @@ public class RoomController {
         return lobbyService.setReady(roomId, token, ready);
     }
 
-    /** SETUP durumundaki odayı elle başlatır (test sayfası için). Normalde oyunu lobi başlatır. */
-    @PostMapping("/{roomId}/start")
-    @ResponseStatus(HttpStatus.ACCEPTED)
-    public void start(@RequestHeader(value = TOKEN_HEADER, required = false) String token,
-                      @PathVariable Long roomId) {
-        auctionOrchestrator.startGame(roomId, token);
-        lobbyService.onStartedElsewhere(roomId);
-    }
+
 
     /** Canlı oyunun anlık durumu (istemci kendini senkronlamak için). */
     @GetMapping("/{roomId}/live")
-    public LiveStateView live(@PathVariable Long roomId) {
+    public LiveStateView live(@RequestHeader(value = TOKEN_HEADER, required = false) String token,
+                              @PathVariable Long roomId) {
+        roomService.requireMember(token, roomId);
         return auctionOrchestrator.getState(roomId);
     }
 }

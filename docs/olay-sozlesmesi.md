@@ -2,7 +2,8 @@
 
 Bu doküman frontend'in backend ile konuşurken ihtiyaç duyduğu her şeyi içerir.
 Backend adresi: `http://localhost:8080`, WebSocket: `ws://localhost:8080/ws`.
-Tüm uçların şeması ayrıca Swagger'da: `http://localhost:8080/swagger-ui.html`.
+Tüm uçların şeması ayrıca Swagger'da: `http://localhost:8080/swagger-ui.html` 
+(**sadece dev profilinde**, canlıda kapalı).
 
 ## 1. Genel kurallar
 
@@ -17,7 +18,7 @@ Tüm uçların şeması ayrıca Swagger'da: `http://localhost:8080/swagger-ui.ht
 1. Misafir girişi → `playerToken` alınır.
 2. Hızlı eşleşme (`POST /api/rooms/quick-join`, bölüm 9): açık odaya girilir, yoksa oda kurulur. Ya da özel oda: "Oda Kur" / "Odaya Katıl" (bölüm 10). Oda `LOBBY` durumundadır.
 3. 3. oyuncu katılınca oda `SETUP` olur.
-4. Oyunu sunucu başlatır: üç oyuncu da hazır olunca hemen, değilse oda dolduktan 30 sn sonra (bölüm 9). Oda `/topic/rooms/{id}` üzerinden `game_started` yayınlar. (`POST /api/rooms/{id}/start` sadece test sayfası için durur.)
+4. Oyunu sunucu başlatır: üç oyuncu da hazır olunca hemen, değilse oda dolduktan 30 sn sonra (bölüm 9). Oda `/topic/rooms/{id}` üzerinden `game_started` yayınlar. (`POST /api/rooms/{id}/start` sadece dev profilinde, test sayfası için vardır. Canlıda yoktur.)
 5. Yaklaşık 5 sn sonra ilk ihale açılır (`auction_started`). 22 ihale sırayla yapılır (T1 ve T2 kartları).
 6. Her ihalede: açan oyuncu açılış fiyatını otomatik verir ve lider olur. Diğerleri +1/+5/+10 ile yükseltir veya çekilir. Son kabul edilen tekliften **10 sn** sonra ihale kapanır, lider kartı alır (`auction_closed`). Sonraki ihale yaklaşık 3 sn sonra açılır.
 7. 22 ihale bitince `auctions_finished`, kısa bir beklemeden sonra boş kalan slotlar için Tier 3 / U19 ataması (`tier3_assigned`) ve oyun sonu (`game_finished`).
@@ -31,19 +32,17 @@ Mevkiler: `GK, LB, CB, RB, CDM, CM, CAM, LW, ST, RW` (CB_1 ve CB_2 ikisi de CB m
 
 | Uç | İstek | Başarılı cevap |
 | --- | --- | --- |
-| `POST /api/guests` | gövde: `{ "username": "Kursat" }` (2-20 karakter, boşluklar kırpılır). Ad tekil değil | 201 `{ "userId", "username", "playerToken" }` |
+| `POST /api/guests` | gövde: `{ "username": "Kursat" }` (2-20 karakter, boşluklar kırpılır). Ad tekil değil. IP başına dakikada 10 | 201 `{ "userId", "username", "playerToken" }` |
 | `GET /api/guests/me` | başlık: `X-Player-Token` | 200 `{ "userId", "username", "guest" }` (playerToken dönmez). Anahtar geçersizse 401 `TOKEN_INVALID` |
 | `PATCH /api/guests/me` | başlık: `X-Player-Token`, gövde: `{ "username": "muho" }` (2-20 karakter) | 200 `{ "userId", "username", "guest" }`. Hesap (userId, playerToken) aynı kalır |
 | `GET /api/concepts` | - | 200 oynanabilir konseptlerin `ConceptView` listesi (bölüm 10) |
-| `POST /api/rooms` | başlık: `X-Player-Token`. Gövde isteğe bağlı: `{ "conceptId": 5 }` (yoksa konsept rastgele). `seed` sadece hata ayıklama içindir | 201 `RoomView` (durum `LOBBY`, `privateRoom: true`). Bölüm 10 |
-| `GET /api/rooms` | - | 200 katılıma açık (`LOBBY`), herkese açık odaların `RoomView` listesi. Özel odalar listelenmez |
-| `POST /api/rooms/{roomId}/join` | başlık: `X-Player-Token`. `roomId` = oda kodu | 200 `RoomView`. 3. oyuncu girince durum `SETUP` olur. Bölüm 10 |
-| `GET /api/rooms/{roomId}` | - | 200 `RoomView` |
-| `POST /api/rooms/{roomId}/start` | başlık: `X-Player-Token`. Odanın herhangi bir oyuncusu, oda `SETUP` olmalı | 202 (gövdesiz) |
-| `GET /api/rooms/{roomId}/live` | - | 200 `LiveStateView` (bağlanan veya kopup dönen istemci kendini buradan senkronlar) |
-| `GET /api/rooms/{roomId}/result` | - | 200 `GameResultView` (oyun bitince). Bitmediyse 409 `GAME_NOT_FINISHED` |
-
-Lobi uçları (`quick-join`, `lobby`, `ready`, `leave`) için bölüm 9'a, Oda Kur / Odaya Katıl için bölüm 10'a bak.
+| `POST /api/rooms` | başlık: `X-Player-Token`. Gövde isteğe bağlı: `{ "conceptId": 5 }` (yoksa konsept rastgele). Kullanıcı başına dakikada 5 | 201 `RoomView` (durum `LOBBY`, `privateRoom: true`, `roomCode` dolu). Bölüm 10 |
+| `GET /api/rooms` | - | 200 katılıma açık (`LOBBY`), herkese açık odaların `RoomView` listesi. Özel odalar listelenmez, `roomCode` her zaman `null` |
+| `POST /api/rooms/join-by-code` | başlık: `X-Player-Token`, gövde: `{ "code": "K7M2QX" }`. Kullanıcı başına dakikada 10 | 200 `RoomView`. Bölüm 10 |
+| `POST /api/rooms/{roomId}/join` | başlık: `X-Player-Token`. Sadece herkese açık odalar | 200 `RoomView`. Özel odada 404 `ROOM_NOT_FOUND` |
+| `GET /api/rooms/{roomId}` | başlık: `X-Player-Token`. Sadece odanın oyuncuları | 200 `RoomView` |
+| `GET /api/rooms/{roomId}/live` | başlık: `X-Player-Token`. Sadece odanın oyuncuları | 200 `LiveStateView` (bağlanan veya kopup dönen istemci kendini buradan senkronlar) |
+| `GET /api/rooms/{roomId}/result` | başlık: `X-Player-Token`. Sadece odanın oyuncuları | 200 `GameResultView` (oyun bitince). Bitmediyse 409 `GAME_NOT_FINISHED` |
 
 ### Misafir hesabı (F11a)
 
@@ -57,6 +56,7 @@ Lobi uçları (`quick-join`, `lobby`, `ready`, `leave`) için bölüm 9'a, Oda K
 ```json
 {
   "roomId": 5,
+  "roomCode": "K7M2QX",
   "status": "LOBBY",
   "conceptName": "Şampiyonlar Ligi",
   "startingBudget": 1000,
@@ -66,6 +66,7 @@ Lobi uçları (`quick-join`, `lobby`, `ready`, `leave`) için bölüm 9'a, Oda K
   ]
 }
 ```
+`roomCode`: 6 karakterlik oda kodu (harf + rakam, `0 O 1 I` yok). Sadece odanın oyuncularına giden cevaplarda doludur, `GET /api/rooms` listesinde `null`.
 
 ### LiveStateView
 
@@ -99,10 +100,11 @@ Lobi uçları (`quick-join`, `lobby`, `ready`, `leave`) için bölüm 9'a, Oda K
 | 400 | `VALIDATION_ERROR` | Gövde var ama alan geçersiz (ör. kullanıcı adı 2-20 karakter değil) |
 | 400 | `INVALID_USERNAME` | Kullanıcı adı boşluklar kırpıldıktan sonra 2-20 karakter değil |
 | 401 | `TOKEN_REQUIRED` / `TOKEN_INVALID` | `X-Player-Token` yok veya geçersiz |
-| 403 | `NOT_IN_ROOM` | Odanın oyuncusu değilsin |
+| 403 | `NOT_IN_ROOM` | Odanın oyuncusu değilsin (oda, lobi, canlı durum ve sonuç uçları sadece oyunculara açık) |
 | 404 | `ROOM_NOT_FOUND` / `GAME_NOT_STARTED` / `CONCEPT_NOT_FOUND` | Oda yok (yanlış oda kodu dahil) / oyun başlamadı / seçilen konsept yok |
 | 409 | `ROOM_NOT_IN_LOBBY`, `ROOM_FULL`, `GAME_ALREADY_STARTED`, `GAME_NOT_FINISHED`, `CONCEPT_NOT_PLAYABLE` | Duruma uygun olmayan istek (`CONCEPT_NOT_PLAYABLE`: seçilen konseptin kart havuzu eksik) |
 | 503 | `NO_PLAYABLE_CONCEPT` | Oynanabilir konsept yok |
+| 429 | `RATE_LIMITED` | Çok sık istek: misafir açma (IP başına 10/dk), oda kurma (5/dk), kodla katılma (10/dk). Biraz bekleyip tekrar denenir |
 
 Not: İstek gövdesi hiç yoksa veya bozuk JSON ise Spring'in standart 400 cevabı gelir (`timestamp`, `status`, `error`, `path`), `code` alanı olmaz.
 
@@ -110,6 +112,8 @@ Not: İstek gövdesi hiç yoksa veya bozuk JSON ise Spring'in standart 400 cevab
 
 - Bağlantı: `ws://localhost:8080/ws` (düz WebSocket, **SockJS yok**).
 - CONNECT başlığı: `X-Player-Token: <playerToken>`. Geçersizse bağlantı reddedilir.
+- **Abonelik kuralı:** sadece aşağıdaki 3 adrese abone olunabilir, `/topic/rooms/{roomId}` için de odanın oyuncusu olmak gerekir. Önce odaya katıl, sonra abone ol. Kurala uymayan abonelikte sunucu STOMP `ERROR` gönderir ve bağlantıyı kapatır. Mesajda `NOT_IN_ROOM` (odada değilsin) veya `FORBIDDEN_DESTINATION` (izinsiz adres) geçer.
+- **Gönderme kuralı:** sadece `/app/...` adreslerine mesaj gönderilebilir. `/topic` veya `/queue`'ya doğrudan gönderim reddedilir.
 - Abonelikler:
   - `/topic/rooms/{roomId}`: oda olayları (herkese)
   - `/user/queue/bids`: sadece sana giden olaylar (`bid_rejected`, `withdraw_rejected`)
@@ -207,7 +211,7 @@ Hızlı oyun için `POST /api/rooms/quick-join`, özel oda için bölüm 10'daki
 | Uç | İstek | Cevap |
 | --- | --- | --- |
 | `POST /api/rooms/quick-join` | başlık `X-Player-Token`, gövde yok | 200 `RoomView`. En eski açık odaya sokar (süre sınırı yok), yoksa oda kurar. Zaten bekleyen bir odadaysan o oda döner |
-| `GET /api/rooms/{roomId}/lobby` | - | 200 `LobbyView` |
+| `GET /api/rooms/{roomId}/lobby` | başlık `X-Player-Token`. Sadece odanın oyuncuları | 200 `LobbyView`. Token yoksa 401, odada değilsen 403 `NOT_IN_ROOM` |
 | `POST /api/rooms/{roomId}/ready` | başlık `X-Player-Token`. Gövde yok veya `{ "ready": true }` = hazırım, `{ "ready": false }` = iptal | 200 `LobbyView`. Odada değilsen 403 `NOT_IN_ROOM`, oyun başladıysa 409 `GAME_ALREADY_STARTED` |
 | `POST /api/rooms/{roomId}/leave` | başlık `X-Player-Token`, gövde yok | 204 (gövdesiz). Oyun başlamadan her an çıkılabilir (hazır olsan da, sayaç sürse de). Odada değilsen 403 `NOT_IN_ROOM`, oyun başladıysa 409 `GAME_ALREADY_STARTED`, oda yoksa 404 `ROOM_NOT_FOUND` |
 
@@ -223,7 +227,8 @@ Olay: `lobby_updated` (`/topic/rooms/{roomId}`), lobi her değiştiğinde (biri 
 ```json
 {
   "roomId": 5,
-  "status": "SETUP",
+  "roomCode": "K7M2QX",
+  "status": "LOBBY",
   "conceptName": "Şampiyonlar Ligi",
   "startingBudget": 1000,
   "privateRoom": false,
@@ -245,13 +250,13 @@ Olay: `lobby_updated` (`/topic/rooms/{roomId}`), lobi her değiştiğinde (biri 
 
 ## 10. Oda Kur / Odaya Katıl (F11c)
 
-"Oda Kur" ile kurulan oda **özeldir**: hızlı oyun oraya kimseyi sokmaz, `GET /api/rooms` listesinde görünmez. Sadece oda kodunu (`roomId`) bilen girer. Lobi kuralları (hazır, sayaç, çıkış, kopma) bölüm 9'daki gibidir.
+"Oda Kur" ile kurulan oda **özeldir**: hızlı oyun oraya kimseyi sokmaz, `GET /api/rooms` listesinde görünmez. Sadece **oda kodunu** (`roomCode`) bilen girer. Lobi kuralları (hazır, sayaç, çıkış, kopma) bölüm 9'daki gibidir.
 
 | Uç | İstek | Cevap |
 | --- | --- | --- |
 | `GET /api/concepts` | - | 200 `ConceptView` listesi: aktif ve kart havuzu eksiksiz konseptler, `conceptId` sırasıyla |
-| `POST /api/rooms` | başlık `X-Player-Token`, gövde `{ "conceptId": 5 }` (yoksa konsept rastgele) | 201 `RoomView`, `privateRoom: true`. Kuran 1. koltuğa oturur. Konsept yoksa 404 `CONCEPT_NOT_FOUND`, kart havuzu eksikse 409 `CONCEPT_NOT_PLAYABLE` |
-| `POST /api/rooms/{kod}/join` | başlık `X-Player-Token`, gövde yok | 200 `RoomView`. Kod yanlışsa 404 `ROOM_NOT_FOUND`, oda doluysa 409 `ROOM_FULL`, oyun başladıysa 409 `ROOM_NOT_IN_LOBBY` |
+| `POST /api/rooms` | başlık `X-Player-Token`, gövde `{ "conceptId": 5 }` (yoksa konsept rastgele) | 201 `RoomView`, `privateRoom: true`, `roomCode` dolu. Kuran 1. koltuğa oturur. Konsept yoksa 404 `CONCEPT_NOT_FOUND`, kart havuzu eksikse 409 `CONCEPT_NOT_PLAYABLE` |
+| `POST /api/rooms/join-by-code` | başlık `X-Player-Token`, gövde `{ "code": "K7M2QX" }` | 200 `RoomView`. Kod yanlışsa 404 `ROOM_NOT_FOUND`, oda doluysa 409 `ROOM_FULL`, oyun başladıysa 409 `ROOM_NOT_IN_LOBBY` |
 
 ConceptView:
 ```json
@@ -259,10 +264,22 @@ ConceptView:
 ```
 `description` ve `photoUrl` boş (`null`) olabilir.
 
-Kurallar:
-- **Zaten o odadaysan** `join` hata vermez, odayı döner (sayfa yenilenip tekrar basılırsa sorun olmaz).
-- **Başka bir lobide bekliyorsan** (hızlı oyun veya başka özel oda): Oda Kur'da veya kodla katılınca eski lobiden otomatik çıkarılırsın. Eski odadakilere normal `lobby_updated` gider. Aynı anda iki lobide olunmaz.
-- `join` herkese açık odalarda da çalışır (kodu bilen her odaya girebilir).
-- Frontend `privateRoom: true` ise lobide oda kodunu (`roomId`) gösterir, oyuncu kodu arkadaşlarına iletir.
+Oda kodu:
+- 6 karakter, büyük harf ve rakam. Karışmasın diye `0, O, 1, I` kullanılmaz (ör. `K7M2QX`).
+- Kod girerken büyük/küçük harf ve boşluk farketmez: `k7m 2qx` de çalışır.
+- Kod her odada vardır, ama sadece odanın oyuncularına giden cevaplarda görünür.
 
-Önerilen sıra: Oda Kur ekranı açılınca `GET /api/concepts` → seçilen konseptle `POST /api/rooms` → lobiye geç (bölüm 9'daki sıra). Odaya Katıl: kod girilince `POST /api/rooms/{kod}/join` → lobiye geç.
+Kurallar:
+- **Zaten o odadaysan** katılma hata vermez, odayı döner (sayfa yenilenip tekrar basılırsa sorun olmaz).
+- **Başka bir lobide bekliyorsan** (hızlı oyun veya başka özel oda): Oda Kur'da veya kodla katılınca eski lobiden otomatik çıkarılırsın. Eski odadakilere normal `lobby_updated` gider. Aynı anda iki lobide olunmaz.
+- `POST /api/rooms/{roomId}/join` (roomId ile) **sadece herkese açık odalarda** çalışır. Özel odada 404 `ROOM_NOT_FOUND` döner (oda var mı yok mu sızmasın diye 403 değil).
+- Frontend lobide oda kodu olarak `roomCode`'u gösterir (`roomId` değil), oyuncu kodu arkadaşlarına iletir.
+
+Önerilen sıra: Oda Kur ekranı açılınca `GET /api/concepts` → seçilen konseptle `POST /api/rooms` → lobiye geç (bölüm 9'daki sıra). Odaya Katıl: kod girilince `POST /api/rooms/join-by-code` → lobiye geç.
+
+## 11. Güvenlik ve sınırlar (D1)
+
+- **Oda bilgisi sadece oyunculara:** `GET /api/rooms/{id}`, `/lobby`, `/live`, `/result` token ister. Token yoksa 401, oda yoksa 404, odada değilsen 403 `NOT_IN_ROOM`.
+- **WebSocket:** sadece kendi odana ve kişisel kuyruklarına abone olabilirsin, sadece `/app/...`'e gönderebilirsin (bölüm 4).
+- **İstek sınırı:** misafir açma IP başına 10/dk, oda kurma kullanıcı başına 5/dk, kodla katılma kullanıcı başına 10/dk. Aşılırsa 429 `RATE_LIMITED`. Sınırlar bellekte tutulur, sunucu yeniden başlayınca sıfırlanır. Aynı Wi-Fi'deki herkes aynı IP'yi paylaşır, o yüzden frontend kayıtlı tokenı tekrar kullanmalı, her girişte yeni misafir açmamalı.
+- **Sadece dev profilinde:** Swagger, `ws-test.html`, `POST /api/rooms/{id}/start` ve istemcinin gönderdiği `seed`. Canlıda (Render) dev profili açılmaz.
