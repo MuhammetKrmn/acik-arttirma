@@ -1,82 +1,173 @@
-import { ACQUISITION_LABELS, SLOT_ORDER, avatarForSeat, slotLabel } from '../game/labels';
+import { useState } from 'react';
+import { avatarForSeat } from '../game/labels';
+import Sheet from './ui/Sheet';
+import Pitch from './draft/Pitch';
 
-// Oyun sonu: GameResultView (game_finished olayı veya GET /api/rooms/{id}/result).
-// Reytingler burada ilk kez görünür.
-function PlayerColumn({ player, isMe }) {
-  const squad = [...player.squad].sort((a, b) => SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot));
+// Sıralama: toplam reyting, eşitse kalan bütçe (backend'in kuralı). Eşitlerde aynı sıra numarası.
+function rankPlayers(players) {
+  const sorted = [...players].sort((a, b) => b.totalRating - a.totalRating || b.remainingBudget - a.remainingBudget);
+  let rank = 0;
+  return sorted.map((p, i) => {
+    const prev = sorted[i - 1];
+    if (!prev || prev.totalRating !== p.totalRating || prev.remainingBudget !== p.remainingBudget) rank = i + 1;
+    return { ...p, rank };
+  });
+}
 
-  return (
-    <div className={`flex-1 min-w-0 max-w-[420px] self-start flex flex-col gap-3 rounded-3xl border p-5 ${player.winner ? 'bg-yellow-500/10 border-yellow-500/60 shadow-[0_0_40px_rgba(234,179,8,0.25)]' : 'bg-slate-900 border-slate-800'}`}>
-      <div className="flex items-center gap-3">
-        <div className="w-14 h-14 shrink-0 bg-slate-800 rounded-full flex items-center justify-center text-3xl border-2 border-slate-600">
-          {avatarForSeat(player.seatNumber)}
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <h3 className="font-black text-xl text-white truncate">{player.username}</h3>
-            {isMe && <span className="bg-emerald-600 text-[10px] uppercase tracking-wider font-bold px-2 py-0.5 rounded-full">Sen</span>}
-          </div>
-          {player.winner && <p className="text-yellow-400 font-black text-xs uppercase tracking-widest">🏆 Kazanan</p>}
-        </div>
-        <div className="text-right">
-          <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Toplam Reyting</p>
-          <p className="text-3xl font-black text-yellow-400">{player.totalRating}</p>
-        </div>
-      </div>
-
-      <div className="flex justify-between text-xs font-bold text-slate-400 px-1">
-        <span>Harcanan: <span className="text-white">{player.totalSpent}M €</span></span>
-        <span>Kalan: <span className="text-emerald-400">{player.remainingBudget}M €</span></span>
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        {squad.map((s) => {
-          const badge = ACQUISITION_LABELS[s.acquisitionType];
-          return (
-            <div key={s.slot} className="flex items-center gap-2 bg-slate-950/60 border border-slate-800 rounded-xl px-3 py-1.5">
-              <span className="w-10 text-[11px] font-black text-emerald-300">{slotLabel(s.slot)}</span>
-              <span className="flex-1 min-w-0 truncate text-sm font-bold">{s.playerName}</span>
-              {badge && <span className="text-[10px] font-black bg-slate-700 text-slate-200 px-1.5 py-0.5 rounded">{badge}</span>}
-              <span className="w-12 text-right text-xs text-slate-400">{s.paidPrice}M</span>
-              <span className="w-8 text-right text-sm font-black text-yellow-400">{s.overallRating}</span>
-            </div>
-          );
-        })}
-      </div>
-    </div>
+// Sonuç kadrosunu sahanın beklediği biçime çevir: { [slot]: { name, price, type, rating } }
+function toSquadMap(squad) {
+  return Object.fromEntries(
+    squad.map((s) => [s.slot, { name: s.playerName, price: s.paidPrice, type: s.acquisitionType, rating: s.overallRating }]),
   );
 }
 
+// Kürsüdeki tek oyuncu. Yükseklik sıraya göre (1. en yüksek).
+function PodiumStep({ player, isMe, height, primary }) {
+  return (
+    <li className="flex-1 min-w-0 flex flex-col items-center gap-1.5">
+      {player.rank === 1 && (
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="var(--title-accent)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3 8l4 3 5-7 5 7 4-3-2 11H5z" />
+        </svg>
+      )}
+      <span className="ui-accent-bg w-12 h-12 flex items-center justify-center text-2xl" style={{ borderRadius: 'var(--chip-radius)' }} aria-hidden="true">
+        {avatarForSeat(player.seatNumber)}
+      </span>
+      <span className="font-bold text-sm truncate max-w-full">
+        {player.username}
+        {isMe ? ' (sen)' : ''}
+      </span>
+      <span className="ui-muted text-xs">Reyting {player.totalRating}</span>
+      <div
+        className={`${primary ? 'ui-btn-primary' : 'ui-btn-alt'} w-full flex flex-col items-center justify-center`}
+        style={{ height, clipPath: 'none' }}
+      >
+        <span className="ui-display text-4xl leading-none" style={{ fontStyle: 'normal' }}>
+          {player.rank}
+        </span>
+      </div>
+    </li>
+  );
+}
+
+// Oyun sonu: GameResultView (game_finished olayı veya GET /api/rooms/{id}/result). Reytingler burada ilk kez görünür.
 export default function ResultScreen({ result, session, onBackToMenu }) {
-  const players = [...result.players].sort((a, b) => a.seatNumber - b.seatNumber);
-  const winners = players.filter((p) => p.winner).map((p) => p.username);
+  const [squadsOpen, setSquadsOpen] = useState(false);
+  const [tabId, setTabId] = useState(null);
+
+  const ranked = rankPlayers(result.players);
+  const me = ranked.find((p) => p.userId === session.userId);
+  const winners = ranked.filter((p) => p.winner);
+
+  let title;
+  if (result.draw) title = 'Berabere!';
+  else if (me?.winner) title = 'Şampiyon sensin!';
+  else title = `${winners.map((w) => w.username).join(', ')} kazandı`;
+
+  // Kürsü sırası: 2 · 1 · 3 (ortada birinci)
+  const podium = [ranked[1], ranked[0], ranked[2]].filter(Boolean);
+  const heights = { 1: '8rem', 2: '5.5rem', 3: '4rem' };
+
+  const mySquad = me ? [...me.squad] : [];
+  const priciest = mySquad.filter((s) => s.acquisitionType === 'AUCTION').sort((a, b) => b.paidPrice - a.paidPrice)[0];
+  const selected = ranked.find((p) => p.roomPlayerId === (tabId ?? me?.roomPlayerId)) ?? ranked[0];
 
   return (
-    <div className="min-h-screen bg-slate-950 text-white font-sans flex flex-col p-8 gap-6 animate-fade-in">
-      <div className="flex items-center justify-between border-b border-slate-800 pb-6">
-        <div>
-          <h1 className="text-4xl font-black tracking-tighter">OYUN BİTTİ</h1>
-          <p className="text-slate-400 mt-1 font-bold tracking-widest uppercase text-sm">
-            {result.draw ? 'Berabere!' : `Kazanan: ${winners.join(', ')}`}
+    <div className="ui-app min-h-dvh flex flex-col animate-fade-in">
+      <div className="w-full max-w-xl mx-auto flex-1 flex flex-col gap-5 px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+        <header className="flex flex-col items-center gap-3 text-center">
+          <span className="ui-kicker text-xs px-3 py-1">Oyun bitti</span>
+          <h1 className="ui-display text-4xl sm:text-5xl leading-none m-0">{title}</h1>
+        </header>
+
+        <ol className="flex items-end gap-2 sm:gap-3 m-0 p-0 list-none" aria-label="Sıralama">
+          {podium.map((p) => (
+            <PodiumStep
+              key={p.roomPlayerId}
+              player={p}
+              isMe={p.userId === session.userId}
+              height={heights[p.rank] ?? '4rem'}
+              primary={p.rank === 1}
+            />
+          ))}
+        </ol>
+
+        {me && (
+          <section className="ui-panel flex flex-col gap-2 px-4 py-3 text-sm" aria-label="Senin özetin">
+            <div className="ui-row-line flex justify-between pb-2">
+              <span>Takım reytingin</span>
+              <b>{me.totalRating}</b>
+            </div>
+            <div className="ui-row-line flex justify-between pb-2">
+              <span>Harcadığın</span>
+              <b>{me.totalSpent}M €</b>
+            </div>
+            <div className={`${priciest ? 'ui-row-line pb-2' : ''} flex justify-between`}>
+              <span>Kalan bütçen</span>
+              <b>{me.remainingBudget}M €</b>
+            </div>
+            {priciest && (
+              <div className="flex justify-between gap-3">
+                <span>En pahalı transferin</span>
+                <b className="text-right">
+                  {priciest.playerName} · {priciest.paidPrice}M €
+                </b>
+              </div>
+            )}
+          </section>
+        )}
+
+        <div className="mt-auto flex flex-col gap-3">
+          <button type="button" onClick={() => setSquadsOpen(true)} className="ui-btn-secondary ui-press ui-display h-14 text-xl" style={{ fontStyle: 'normal' }}>
+            Kadroları gör
+          </button>
+          <button type="button" onClick={onBackToMenu} className="ui-btn-primary ui-press ui-display h-14 text-2xl">
+            Ana menü
+          </button>
+          <p className="ui-muted text-xs text-center">
+            Sıralama: toplam reyting, eşitse kalan bütçe. T3 = otomatik Tier 3 kartı, U19 = bütçe yetmediği için verilen ceza kartı.
           </p>
         </div>
-        <button
-          onClick={onBackToMenu}
-          className="px-8 py-4 rounded-2xl bg-indigo-600 hover:bg-indigo-500 font-black tracking-widest uppercase shadow-lg transition-all hover:scale-105"
-        >
-          Ana Menü
-        </button>
       </div>
 
-      <div className="flex-1 flex justify-center gap-6">
-        {players.map((p) => (
-          <PlayerColumn key={p.roomPlayerId} player={p} isMe={p.userId === session.userId} />
-        ))}
-      </div>
-
-      <p className="text-center text-xs text-slate-500">
-        Sıralama: toplam reyting, eşitse kalan bütçe. T3 = otomatik Tier 3 kartı, U19 = bütçe yetmediği için verilen ceza kartı.
-      </p>
+      {squadsOpen && (
+        <Sheet title="Kadrolar" onClose={() => setSquadsOpen(false)} wide>
+          <div role="tablist" aria-label="Oyuncular" className="grid grid-cols-3 gap-2">
+            {ranked.map((p) => {
+              const active = p.roomPlayerId === selected.roomPlayerId;
+              return (
+                <button
+                  key={p.roomPlayerId}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setTabId(p.roomPlayerId)}
+                  className={`${active ? 'ui-btn-primary' : 'ui-btn-alt'} ui-press min-h-12 px-2 py-1 flex flex-col items-center justify-center leading-tight`}
+                  style={{ clipPath: 'none' }}
+                >
+                  <span className="font-bold text-sm truncate max-w-full">
+                    {p.rank}. {p.userId === session.userId ? 'Sen' : p.username}
+                  </span>
+                  <span className="text-[11px] opacity-85">Reyting {p.totalRating}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div role="tabpanel" className="flex flex-col gap-3">
+            <div className="flex justify-between gap-2 text-sm">
+              <span>
+                Harcanan <b>{selected.totalSpent}M €</b>
+              </span>
+              <span>
+                Kalan <b>{selected.remainingBudget}M €</b>
+              </span>
+            </div>
+            <div className="h-[30rem] max-h-[60dvh] min-h-[26rem]">
+              <Pitch squad={toSquadMap(selected.squad)} showRating />
+            </div>
+          </div>
+        </Sheet>
+      )}
     </div>
   );
 }
