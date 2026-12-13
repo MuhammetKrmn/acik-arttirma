@@ -32,7 +32,7 @@ export default function ServerStatus() {
   if (state === 'checking' || state === 'up') return null;
 
   return (
-    <div className="fixed top-0 inset-x-0 z-[100] bg-amber-500 text-slate-950 text-center text-sm font-bold py-2 px-4 shadow-lg">
+    <div role="status" className="fixed top-0 inset-x-0 z-[100] text-center text-sm font-bold py-2 px-4 shadow-lg" style={{ background: 'var(--kicker-bg)', color: 'var(--kicker-fg)' }}>
       {state === 'waking'
         ? '⏳ Sunucu uyanıyor, bu ilk açılışta 1 dakika kadar sürebilir...'
         : '⚠️ Sunucu hâlâ cevap vermiyor. Biraz bekleyip sayfayı yenile.'}

@@ -1,14 +1,22 @@
 import { useState } from 'react';
 import { api } from '../api';
+import { useTheme } from '../theme/themes';
 import RoomCard from './RoomCard';
-import RenameButton from './RenameButton';
+import SettingsSheet from './SettingsSheet';
+import { IconArrowRight, IconMenu, IconPerson, IconTrophy } from './ui/icons';
 
-// Ana menü. Konsept ve zorluk seçimi yok: konsepti oda kurulurken sunucu rastgele seçer.
+const isAuthError = (err) => err.code === 'TOKEN_INVALID' || err.code === 'TOKEN_REQUIRED';
+
+// Ana menü: sol üstte liderlik, sağ üstte profil ve ayarlar, ortada üç mod.
+// Yerleşim her temada aynı, görünümü tema belirler (index.css, src/theme/themes.js).
 export default function MainMenu({ session, notice, onDismissNotice, onJoined, onLogout, onRenamed }) {
+  const theme = useTheme();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [creating, setCreating] = useState(false); // Oda Kur kartı açık mı?
+  const [roomMode, setRoomMode] = useState(null); // null | 'create' | 'join'
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
+  // Rekabetçi Mod: açık bir odaya sokar, yoksa yeni oda kurar.
   const play = async () => {
     if (loading) return;
     setLoading(true);
@@ -18,86 +26,151 @@ export default function MainMenu({ session, notice, onDismissNotice, onJoined, o
       onJoined(room);
     } catch (err) {
       // Veritabanı sıfırlandıysa eski token geçersiz olur: yeniden giriş gerekir.
-      if (err.code === 'TOKEN_INVALID' || err.code === 'TOKEN_REQUIRED') {
+      if (isAuthError(err)) {
         onLogout();
         return;
       }
-      setError(err.message);
+      setError(err.code === 'RATE_LIMITED' ? 'Çok sık denedin. Biraz bekleyip tekrar dene.' : err.message);
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-slate-900 text-white font-sans overflow-hidden flex flex-col relative select-none animate-fade-in">
-      <div className="absolute top-6 right-8 flex items-center gap-3 z-50">
-        <div className="flex items-center gap-2 bg-slate-800/80 px-4 py-2 rounded-full border border-slate-700 backdrop-blur-sm shadow-lg">
-          <svg className="w-5 h-5 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
-          <span className="font-bold tracking-wide">{session.username}</span>
-        </div>
-        <RenameButton session={session} onRenamed={onRenamed} onLogout={onLogout} />
+    <div className="ui-app min-h-dvh flex flex-col relative overflow-x-hidden animate-fade-in">
+      <header className="flex items-center justify-between gap-3 px-4 sm:px-10 pt-[max(1rem,env(safe-area-inset-top))] pb-4">
+        {/* Liderlik tablosu backend'de sezon sistemi gelince açılacak */}
         <button
-          onClick={onLogout}
-          className="px-4 py-2 rounded-full bg-slate-800/80 border border-slate-700 text-slate-300 hover:text-white hover:border-slate-500 text-sm font-bold transition-colors"
+          type="button"
+          disabled
+          title="Liderlik tablosu yakında"
+          className="ui-chip ui-display h-11 px-4 flex items-center gap-2 text-sm sm:text-base opacity-70 cursor-not-allowed"
+          style={{ fontStyle: 'normal' }}
         >
-          Çıkış
+          <IconTrophy width={20} height={20} />
+          Liderlik
+          <span className="text-[10px] tracking-wider opacity-80">· Yakında</span>
         </button>
-      </div>
+
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <div className="hidden sm:flex items-center gap-2 min-w-0">
+            <div className="ui-accent-bg w-10 h-10 shrink-0 flex items-center justify-center" style={{ borderRadius: 'var(--chip-radius)' }}>
+              <IconPerson width={26} height={26} />
+            </div>
+            <span className="font-bold truncate max-w-[12rem]">{session.username}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            aria-label="Ayarlar"
+            className="ui-chip ui-press w-11 h-11 shrink-0 flex items-center justify-center"
+          >
+            <IconMenu />
+          </button>
+        </div>
+      </header>
 
       {notice && (
-        <div className="absolute top-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 bg-amber-950/90 border border-amber-500/60 text-amber-100 px-5 py-3 rounded-2xl font-bold shadow-xl animate-fade-in">
-          <span>⚠️ {notice}</span>
-          <button onClick={onDismissNotice} className="text-amber-300 hover:text-white" aria-label="Kapat">
+        <div role="status" className="mx-4 sm:mx-10 mb-2 ui-panel px-4 py-3 flex items-center justify-between gap-3 font-bold text-sm">
+          <span>{notice}</span>
+          <button type="button" onClick={onDismissNotice} aria-label="Bildirimi kapat" className="ui-chip ui-press w-9 h-9 shrink-0 flex items-center justify-center">
             ✕
           </button>
         </div>
       )}
 
-      <div className="flex-1 flex items-center justify-center px-10">
-        {/* Hızlı Oyun kartı: Oda Kur açılınca küçülüp kaybolur */}
-        <div
-          inert={creating}
-          className={`shrink-0 transition-all duration-500 ease-in-out ${
-            creating ? 'w-0 mr-0 opacity-0 pointer-events-none' : 'w-80 mr-16 opacity-100'
-          }`}
-        >
-          <div
-            className="w-80 h-[460px] rounded-3xl flex flex-col items-center p-6 border border-white/20 scale-105 shadow-[0_0_50px_rgba(79,70,229,0.4)]"
-            style={{ background: 'linear-gradient(to bottom right, #4f46e5, #581c87)' }}
-          >
-            <div className="flex-1 flex flex-col items-center justify-center text-center mt-4 gap-4">
-              <h2 className="text-4xl font-black uppercase tracking-wider drop-shadow-lg">Hızlı Oyun</h2>
-              <div className="text-white/80 text-sm font-bold flex flex-col gap-1">
-                <span>3 oyuncu · 1000M € bütçe</span>
-                <span>22 ihale · 11 kişilik kadro</span>
-                <span>Konsept rastgele seçilir</span>
-              </div>
-            </div>
+      <main className="flex-1 w-full max-w-6xl mx-auto flex flex-col lg:flex-row lg:items-center gap-10 lg:gap-14 px-4 sm:px-10 pt-4 pb-[max(2.5rem,env(safe-area-inset-bottom))]">
+        <section className="flex-1 min-w-0 flex flex-col gap-7">
+          <div className="flex flex-col items-start gap-4">
+            <span className="ui-kicker text-xs sm:text-sm px-3 py-1">{theme.kicker}</span>
+            <h1 className="ui-hero m-0">
+              Açık
+              <br />
+              <span className="ui-hero-accent">Arttırma</span>
+            </h1>
+            <p className="ui-muted text-base sm:text-lg max-w-md leading-relaxed mt-2">{theme.tagline}</p>
+          </div>
 
-            {error && (
-              <div className="w-full bg-red-950/80 border border-red-500/50 text-red-200 px-3 py-2 rounded-xl text-xs font-bold mb-3 text-center">
-                ⚠️ {error}
-              </div>
-            )}
-
+          <div className="flex flex-col gap-3 sm:gap-4 w-full max-w-xl">
             <button
+              type="button"
               onClick={play}
               disabled={loading}
-              className="w-full bg-slate-900 text-white font-black text-xl py-4 rounded-2xl hover:bg-slate-800 hover:scale-105 transition-all shadow-xl uppercase tracking-widest border border-white/10 disabled:opacity-60 disabled:hover:scale-100"
+              className="ui-btn-primary ui-press w-full flex items-center justify-between gap-4 px-5 sm:px-6 py-4 sm:py-5 text-left"
             >
-              {loading ? 'Oda aranıyor...' : 'Oyuna Gir'}
+              <span className="flex flex-col gap-1">
+                <span className="ui-display text-3xl sm:text-4xl leading-none">{loading ? 'Oda aranıyor…' : 'Rekabetçi Mod'}</span>
+                <span className="text-sm font-medium">Rastgele konsept ve zorluk · puan kazandırır</span>
+              </span>
+              <IconArrowRight width={34} height={34} className="shrink-0" />
             </button>
-          </div>
-        </div>
 
+            {error && (
+              <p role="alert" className="ui-panel ui-danger px-4 py-2 text-sm font-bold">
+                {error}
+              </p>
+            )}
+
+            <div className="grid grid-cols-2 gap-3 sm:gap-4">
+              <button
+                type="button"
+                onClick={() => setRoomMode('create')}
+                className="ui-btn-secondary ui-press flex flex-col items-start gap-1 px-4 py-3 sm:py-4 text-left"
+              >
+                <span className="ui-display text-xl sm:text-2xl leading-none" style={{ fontStyle: 'normal' }}>Oda Kur</span>
+                <span className="ui-sub text-xs sm:text-sm">Arkadaşlarınla oyna</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setRoomMode('join')}
+                className="ui-btn-alt ui-press flex flex-col items-start gap-1 px-4 py-3 sm:py-4 text-left"
+              >
+                <span className="ui-display text-xl sm:text-2xl leading-none" style={{ fontStyle: 'normal' }}>Odaya Katıl</span>
+                <span className="ui-sub text-xs sm:text-sm">6 haneli kodla</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <aside className="ui-panel w-full lg:w-[360px] shrink-0 p-5 flex flex-col gap-3">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="ui-display text-xl" style={{ fontStyle: 'normal' }}>Sezon tablosu</h2>
+            <span className="ui-muted text-xs font-bold uppercase tracking-wider">Yakında</span>
+          </div>
+          <p className="ui-muted text-sm leading-relaxed">
+            Rekabetçi Mod oyunları puan kazandıracak. Her sezon 45 gün sürecek, en iyiler burada görünecek.
+          </p>
+          <div className="flex gap-3">
+            <div className="flex-1 ui-row-line pb-2 flex flex-col">
+              <span className="ui-display text-3xl leading-none" style={{ color: 'var(--gold)' }}>+30</span>
+              <span className="ui-muted text-xs">Birinciye</span>
+            </div>
+            <div className="flex-1 ui-row-line pb-2 flex flex-col">
+              <span className="ui-display text-3xl leading-none">+10</span>
+              <span className="ui-muted text-xs">İkinciye</span>
+            </div>
+          </div>
+        </aside>
+      </main>
+
+      {roomMode && (
         <RoomCard
+          key={roomMode}
           session={session}
-          expanded={creating}
-          onOpen={() => setCreating(true)}
-          onClose={() => setCreating(false)}
+          mode={roomMode}
+          onClose={() => setRoomMode(null)}
           onJoined={onJoined}
           onLogout={onLogout}
         />
-      </div>
+      )}
+
+      {settingsOpen && (
+        <SettingsSheet
+          session={session}
+          onClose={() => setSettingsOpen(false)}
+          onRenamed={onRenamed}
+          onLogout={onLogout}
+        />
+      )}
     </div>
   );
 }
