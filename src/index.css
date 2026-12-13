@@ -401,3 +401,98 @@ html {
     animation: none;
   }
 }
+
+/* İkinci vurgu butonu (ör. +10M): temanın vurgu rengiyle */
+@layer components {
+  .ui-btn-accent {
+    background: var(--accent);
+    color: var(--on-accent);
+    border: var(--p-border);
+    box-shadow: var(--s-shadow);
+    clip-path: var(--p-clip);
+  }
+
+  /* Konuşma balonu (rakip ve kendi hızlı mesajın) */
+  .ui-bubble {
+    background: var(--fg);
+    color: var(--bg);
+    border-radius: 12px 12px 12px 3px;
+  }
+}
+
+/* İhale kartı ve saha: temaya göre */
+:root,
+[data-theme='stadyum'] {
+  --card-bg: #0c2b20;
+  --card-fg: #eafff4;
+  --card-border: 3px solid #c6ff3d;
+  --card-shadow: 0 0 50px rgba(198, 255, 61, 0.25);
+  --card-rotate: none;
+  --card-clip: polygon(0 0, 100% 0, 100% 91%, 50% 100%, 0 91%);
+  --card-photo-bg: transparent;
+  --card-photo-fg: #1f5a43;
+  --tier-bg: #ff3da8;
+  --tier-fg: #05140f;
+  --pos-fg: #c6ff3d;
+  --pitch-bg: #0b3a28;
+  --pitch-image: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.04) 0 40px, transparent 40px 80px);
+  --pitch-border: 2px solid rgba(198, 255, 61, 0.5);
+  --pitch-line: 2px solid rgba(234, 255, 244, 0.18);
+  --slot-bg: #c6ff3d;
+  --slot-fg: #05140f;
+  --slot-border: 0;
+  --slot-shadow: none;
+  --slot-empty-bg: rgba(5, 20, 15, 0.6);
+  --slot-empty-fg: #a8dcc3;
+  --slot-empty-border: 2px dashed rgba(234, 255, 244, 0.35);
+}
+
+[data-theme='album'] {
+  --card-bg: #ffffff;
+  --card-fg: #1b1b1b;
+  --card-border: 4px solid #1b1b1b;
+  --card-shadow: 10px 10px 0 #1d4fd8;
+  --card-rotate: rotate(-2deg);
+  --card-clip: none;
+  --card-photo-bg: #ffc21a;
+  --card-photo-fg: #1b1b1b;
+  --tier-bg: #e63322;
+  --tier-fg: #ffffff;
+  --pos-fg: #1b1b1b;
+  --pitch-bg: #3e9b5a;
+  --pitch-image: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.08) 0 40px, transparent 40px 80px);
+  --pitch-border: 4px solid #1b1b1b;
+  --pitch-line: 3px solid rgba(255, 255, 255, 0.6);
+  --slot-bg: #ffffff;
+  --slot-fg: #1b1b1b;
+  --slot-border: 3px solid #1b1b1b;
+  --slot-shadow: 3px 3px 0 #1b1b1b;
+  --slot-empty-bg: rgba(255, 255, 255, 0.3);
+  --slot-empty-fg: #10301b;
+  --slot-empty-border: 3px dashed #1b1b1b;
+}
+
+[data-theme='gazete'] {
+  --card-bg: #ffffff;
+  --card-fg: #111111;
+  --card-border: 1px solid #111111;
+  --card-shadow: 0 3px 0 #111111;
+  --card-rotate: none;
+  --card-clip: none;
+  --card-photo-bg: #d9d4c7;
+  --card-photo-fg: #555555;
+  --tier-bg: #d6001c;
+  --tier-fg: #ffffff;
+  --pos-fg: #111111;
+  --pitch-bg: #ffffff;
+  --pitch-image: none;
+  --pitch-border: 1px solid #111111;
+  --pitch-line: 1px solid #111111;
+  --slot-bg: #111111;
+  --slot-fg: #f3f0e8;
+  --slot-border: 0;
+  --slot-shadow: none;
+  --slot-empty-bg: #f3f0e8;
+  --slot-empty-fg: #555555;
+  --slot-empty-border: 1px dashed #111111;
+}

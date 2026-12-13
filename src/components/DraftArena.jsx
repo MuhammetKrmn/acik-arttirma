@@ -1,25 +1,19 @@
 import { useEffect, useReducer, useState } from 'react';
-import PlayerCard from './PlayerCard';
-import FitToHeight from './draft/FitToHeight';
-import OpponentPanel from './draft/OpponentPanel';
-import SquadPanel from './draft/SquadPanel';
-import AllSquadsOverlay from './draft/AllSquadsOverlay';
-import QuickChat from './draft/QuickChat';
-import BottomBar from './draft/BottomBar';
+import AuctionCard from './draft/AuctionCard';
+import OpponentChip from './draft/OpponentChip';
+import SquadsSheet from './draft/SquadsSheet';
+import QuickChatSheet from './draft/QuickChatSheet';
+import { IconCheck } from './ui/icons';
 import useCountdown from '../hooks/useCountdown';
 import useChatBubbles from '../hooks/useChatBubbles';
-import { BOTTOM_BAR_HEIGHT } from '../constants/draft';
+import { BID_STEPS, BID_WINDOW_S, BUBBLE_MS, levelName } from '../constants/draft';
 import { api } from '../api';
 import { socketService } from '../SocketService.js';
 import { arenaReducer, initialArenaState } from '../game/arenaReducer';
 import { avatarForSeat, reasonText } from '../game/labels';
 
-// Aynı anda sadece bir panel açık olabilir
-const PANEL = {
-  CHAT: 'chat',
-  ALL_SQUADS: 'allSquads',
-  squad: (playerId) => `squad:${playerId}`,
-};
+// Aynı anda sadece bir pencere açık olabilir
+const PANEL = { CHAT: 'chat', SQUADS: 'squads' };
 
 // Oyun bitince sonuç ekranına geçmeden önce son kadroları görmek için bekleme
 const RESULT_DELAY_MS = 3000;
@@ -33,7 +27,9 @@ const CANCELLED_TEXTS = {
 };
 const CANCELLED_TEXT = 'Oyun iptal edildi, sunucu yeniden başlamış olabilir. Puan verilmedi.';
 
-export default function DraftArena({ session, roomId, onFinished, onAbandoned }) {
+export default function DraftArena({ session, room, onFinished, onAbandoned }) {
+  const roomId = room.roomId;
+  const startingBudget = room.startingBudget ?? 1000;
   const [state, dispatch] = useReducer(arenaReducer, initialArenaState);
   const [openPanel, setOpenPanel] = useState(null);
 
@@ -123,19 +119,13 @@ export default function DraftArena({ session, roomId, onFinished, onAbandoned })
     return () => clearTimeout(id);
   }, [state.toast]);
 
-  // Esc ile açık paneli kapat
-  useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && setOpenPanel(null);
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-
-  // Ekran bileşenlerinin beklediği oyuncu biçimi: { id, name, avatar, budget, squad }
+  // Ekran bileşenlerinin beklediği oyuncu biçimi: { id, name, avatar, budget, squad, connected }
   const players = state.players.map((p) => ({
     id: p.roomPlayerId,
-    name: p.connected ? p.username : `${p.username} (koptu)`,
+    name: p.username,
     avatar: avatarForSeat(p.seatNumber),
     budget: p.budget,
+    connected: p.connected,
     squad: state.squads[p.roomPlayerId] ?? {},
   }));
   const myId = state.players.find((p) => p.userId === session.userId)?.roomPlayerId ?? null;
@@ -146,37 +136,34 @@ export default function DraftArena({ session, roomId, onFinished, onAbandoned })
   const secondsLeft = useCountdown(cur?.status === 'bidding' ? cur.deadlineLocal : null);
 
   const me = players.find((p) => p.id === myId);
-  const [leftOpp, rightOpp] = players.filter((p) => p.id !== myId);
+  const opponents = players.filter((p) => p.id !== myId);
 
-  if (!me || !leftOpp || !rightOpp) {
+  if (!me || opponents.length < 2) {
     return (
-      <div className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center gap-4 animate-fade-in">
-        <div className="w-12 h-12 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
-        <p className="text-slate-400 font-bold uppercase tracking-widest text-sm">Oyun yükleniyor...</p>
+      <div className="ui-app min-h-dvh flex flex-col items-center justify-center gap-4 animate-fade-in" role="status">
+        <div className="w-12 h-12 rounded-full border-4 animate-spin" style={{ borderColor: 'var(--accent)', borderTopColor: 'transparent' }} />
+        <p className="ui-display text-lg">Oyun yükleniyor…</p>
       </div>
     );
   }
 
-  const togglePanel = (panel) => setOpenPanel((c) => (c === panel ? null : panel));
   const closePanel = () => setOpenPanel(null);
 
   const bidding = cur?.status === 'bidding';
   const currentBid = cur?.price ?? 0;
   const amIWinning = bidding && cur.leaderRoomPlayerId === myId;
-  const lockedText = !bidding
-    ? null
-    : cur.withdrawn.includes(myId)
-      ? 'PAS GEÇTİN'
-      : me.squad[cur.slot]
-        ? 'BU MEVKİ DOLU'
-        : null;
+  const withdrawnMe = bidding && cur.withdrawn.includes(myId);
+  const slotFull = bidding && Boolean(me.squad[cur.slot]);
 
-  let idleText = null;
-  if (state.phase === 'finished') idleText = 'OYUN BİTTİ';
-  else if (state.phase === 'tier3') idleText = 'KADROLAR TAMAMLANIYOR';
-  else if (!cur) idleText = 'İLK İHALE BAŞLIYOR';
-  else if (cur.status === 'sold') idleText = 'İHALE SONUÇLANDI';
-  else if (cur.status === 'skipped') idleText = 'KART SATILMADI';
+  // Butonların yerine görünen durum yazısı (null ise teklif butonları görünür)
+  let statusText = null;
+  if (state.phase === 'finished') statusText = 'Oyun bitti';
+  else if (state.phase === 'tier3') statusText = 'Kadrolar tamamlanıyor…';
+  else if (!cur) statusText = 'İlk ihale birazdan başlıyor';
+  else if (cur.status === 'sold') statusText = 'İhale sonuçlandı';
+  else if (cur.status === 'skipped') statusText = 'Kart satılmadı';
+  else if (withdrawnMe) statusText = 'Bu ihaleden çekildin';
+  else if (slotFull) statusText = 'Bu mevki kadronda dolu';
 
   const nameOf = (roomPlayerId) =>
     roomPlayerId === myId ? 'Sen' : players.find((p) => p.id === roomPlayerId)?.name ?? null;
@@ -185,14 +172,14 @@ export default function DraftArena({ session, roomId, onFinished, onAbandoned })
   // Teklif ve çekilme: sadece sunucuya gönderilir. Ekran, sunucu bid_accepted / player_withdrew
   // gönderince değişir. Böylece üç ekran da her zaman aynı fiyatı ve lideri gösterir.
   const handleBid = (amount) => {
-    if (!bidding || lockedText || amIWinning || me.budget < currentBid + amount) return;
+    if (!bidding || statusText || amIWinning || me.budget < currentBid + amount) return;
     if (!socketService.sendBid(roomId, currentBid, amount)) {
       dispatch({ type: 'toast', text: 'Bağlantı yok, yeniden bağlanılıyor...' });
     }
   };
 
   const handlePass = () => {
-    if (!bidding || lockedText || amIWinning) return;
+    if (!bidding || statusText || amIWinning) return;
     socketService.sendWithdraw(roomId);
   };
 
@@ -202,146 +189,182 @@ export default function DraftArena({ session, roomId, onFinished, onAbandoned })
     closePanel();
   };
 
-  const isDangerZone = bidding && secondsLeft !== null && secondsLeft <= 3;
+  const danger = bidding && secondsLeft !== null && secondsLeft <= 3;
+  const ratio = bidding && secondsLeft !== null ? Math.min(1, secondsLeft / BID_WINDOW_S) : 0;
+  const myFilled = Object.keys(me.squad).length;
+  const canPass = bidding && !statusText && !amIWinning;
 
   return (
-    <div className={`min-h-screen bg-slate-950 text-white font-sans overflow-hidden flex flex-col relative select-none transition-all duration-500 ${isDangerZone ? 'shadow-[inset_0_0_150px_rgba(239,68,68,0.15)]' : ''}`}>
+    <div className="ui-app min-h-dvh flex flex-col animate-fade-in">
+      <div className="w-full max-w-xl mx-auto flex-1 flex flex-col gap-3 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        {/* Üst: konsept, ihale sırası, zorluk */}
+        <header className="flex items-end justify-between gap-3">
+          <div className="flex flex-col min-w-0 leading-tight">
+            <span className="ui-muted text-xs font-bold uppercase tracking-wider truncate">{room.conceptName ?? ''}</span>
+            <h1 className="ui-display text-3xl m-0">
+              İhale {cur?.sequenceNo ?? 0}
+              <span className="ui-muted text-xl"> / {state.total}</span>
+            </h1>
+          </div>
+          <span className="ui-kicker text-xs px-2.5 py-1 shrink-0">
+            {levelName(startingBudget)} · {startingBudget.toLocaleString('tr-TR')}M €
+          </span>
+        </header>
 
-      {/* 1. MERKEZ SAHNE */}
-      <div
-        className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none z-10"
-        style={{ paddingBottom: BOTTOM_BAR_HEIGHT }}
-      >
-        <FitToHeight>
+        {/* Rakipler */}
+        <div className="grid grid-cols-2 gap-3 pt-2">
+          {opponents.map((p) => (
+            <OpponentChip
+              key={p.id}
+              player={p}
+              leading={bidding && cur.leaderRoomPlayerId === p.id}
+              withdrawn={bidding && cur.withdrawn.includes(p.id)}
+              message={messages[p.id]}
+            />
+          ))}
+        </div>
+
+        {/* Kart */}
+        <div className="flex-1 min-h-[17rem] flex items-center justify-center py-2">
           {cur ? (
-            <>
-              <div className={`mb-2 flex flex-col items-center transition-transform duration-300 ${isDangerZone ? 'scale-125' : 'scale-100'}`}>
-                <span className="text-slate-400 font-bold uppercase tracking-widest text-xs mb-1">
-                  İhale {cur.sequenceNo}/{state.total} · Kalan Süre
-                </span>
-                <div className={`text-6xl font-black drop-shadow-lg ${isDangerZone ? 'text-red-500 animate-pulse' : 'text-emerald-400'}`}>
-                  {bidding ? secondsLeft ?? '-' : 0}
-                </div>
-              </div>
-
-              <div className="relative">
-                <div className="absolute bg-yellow-500/10 blur-[100px] rounded-full" style={{ inset: '-10%' }}></div>
-
-                <PlayerCard
-                  card={cur.card}
-                  tier={cur.tier}
-                  currentBid={currentBid}
-                  leaderLabel={leaderLabel}
-                />
-
-                {cur.status !== 'bidding' && (
-                  <div className="absolute inset-0 flex items-center justify-center z-50 pointer-events-none">
-                    <div style={{ transform: 'rotate(-12deg)' }} className="flex flex-col items-center">
-                      <div className={`${cur.status === 'sold' ? 'bg-red-600/90' : 'bg-slate-600/90'} text-white text-6xl font-black uppercase tracking-widest py-4 px-8 border-8 border-white rounded-3xl drop-shadow-2xl backdrop-blur-sm animate-bounce`}>
-                        {cur.status === 'sold' ? 'SATILDI' : 'SATILMADI'}
-                      </div>
-                      {cur.status === 'sold' && (
-                        <div className="mt-3 bg-slate-900/90 px-4 py-1 rounded-xl text-lg font-black text-yellow-400">
-                          {nameOf(cur.winnerRoomPlayerId)} · {cur.price}M €
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </>
+            <AuctionCard
+              key={cur.card.cardId ?? cur.sequenceNo}
+              card={cur.card}
+              tier={cur.tier}
+              status={cur.status}
+              winnerName={nameOf(cur.winnerRoomPlayerId)}
+              price={cur.price}
+            />
           ) : (
-            <div className="flex flex-col items-center gap-4">
-              <div className="w-12 h-12 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
-              <p className="text-slate-300 font-black uppercase tracking-widest">İlk ihale birazdan başlıyor</p>
+            <div className="flex flex-col items-center gap-3" role="status">
+              <div className="w-10 h-10 rounded-full border-4 animate-spin" style={{ borderColor: 'var(--accent)', borderTopColor: 'transparent' }} />
+              <p className="ui-display text-lg">İlk ihale birazdan başlıyor</p>
             </div>
           )}
-        </FitToHeight>
+        </div>
+
+        {/* Fiyat ve süre */}
+        <div className="ui-panel flex items-center justify-between gap-3 px-4 py-3" style={danger ? { borderColor: 'var(--danger)' } : undefined}>
+          <div className="flex flex-col min-w-0">
+            <span className="ui-muted text-xs font-bold uppercase tracking-wider truncate">
+              {cur && leaderLabel ? `En yüksek teklif · ${leaderLabel}` : cur ? `Açılış · ${cur.card.startingPrice}M €` : 'Teklif'}
+            </span>
+            <span className="ui-display text-5xl leading-none" aria-live="polite" style={{ color: 'var(--title-accent)' }}>
+              {currentBid}M €
+            </span>
+          </div>
+          <div
+            role="timer"
+            aria-label={bidding ? `${secondsLeft ?? 0} saniye kaldı` : 'Süre yok'}
+            className="w-16 h-16 shrink-0 rounded-full flex items-center justify-center"
+            style={{
+              background: `conic-gradient(${danger ? 'var(--danger)' : 'var(--accent)'} 0 ${ratio * 100}%, color-mix(in srgb, var(--fg) 15%, transparent) ${ratio * 100}% 100%)`,
+            }}
+          >
+            <span
+              className={`ui-display w-[50px] h-[50px] rounded-full flex items-center justify-center text-2xl ${danger ? 'animate-pulse' : ''}`}
+              style={{ background: 'var(--bg)', color: danger ? 'var(--danger)' : 'var(--fg)', fontStyle: 'normal' }}
+            >
+              {bidding ? secondsLeft ?? '–' : '–'}
+            </span>
+          </div>
+        </div>
+
+        {/* Kendi bütçen */}
+        <div className="flex items-baseline justify-between px-1">
+          <span className="ui-muted text-sm">Bütçen · kadro {myFilled}/11</span>
+          <span className="ui-display text-2xl" style={{ fontStyle: 'normal', color: me.budget < currentBid + BID_STEPS[0] && bidding ? 'var(--danger)' : undefined }}>
+            {me.budget}M €
+          </span>
+        </div>
+
+        {/* Teklif butonları ya da durum */}
+        {statusText ? (
+          <div className="ui-panel h-16 flex items-center justify-center ui-display text-xl text-center px-3" style={{ fontStyle: 'normal' }} role="status">
+            {statusText}
+          </div>
+        ) : amIWinning ? (
+          <div className="ui-panel h-16 flex items-center justify-center gap-2 ui-display text-xl" style={{ color: 'var(--ok)', fontStyle: 'normal' }} role="status">
+            <IconCheck />
+            En yüksek teklif sende
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-3">
+            {BID_STEPS.map((amount, i) => (
+              <button
+                key={amount}
+                type="button"
+                onClick={() => handleBid(amount)}
+                disabled={me.budget < currentBid + amount}
+                className={`${i === 0 ? 'ui-btn-primary' : 'ui-btn-accent'} ui-press ui-display h-16 text-3xl`}
+              >
+                +{amount}M
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Alt sıra: çekil, kadrolar, hızlı mesaj */}
+        <div className="flex gap-3">
+          <button type="button" onClick={handlePass} disabled={!canPass} className="ui-btn-alt ui-press ui-display flex-1 h-12 text-lg" style={{ fontStyle: 'normal' }}>
+            Çekil
+          </button>
+          <button
+            type="button"
+            onClick={() => setOpenPanel(PANEL.SQUADS)}
+            className="ui-btn-secondary ui-press ui-display flex-[1.3] h-12 text-lg flex items-center justify-center gap-2"
+            style={{ fontStyle: 'normal' }}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" />
+              <path d="M3 12h18" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+            Kadrolar
+          </button>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setOpenPanel(PANEL.CHAT)}
+              aria-label="Hızlı mesaj"
+              className="ui-chip ui-press w-12 h-12 flex items-center justify-center"
+            >
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
+              </svg>
+            </button>
+            {messages[myId] && (
+              <span
+                key={messages[myId].id}
+                className="ui-bubble absolute top-1/2 -translate-y-1/2 right-full mr-2 px-3 py-1.5 text-sm font-bold whitespace-nowrap pointer-events-none"
+                style={{ animation: `chat-bubble ${BUBBLE_MS}ms ease both` }}
+              >
+                {messages[myId].text}
+              </span>
+            )}
+          </div>
+        </div>
       </div>
 
-      {/* 2. SOL VE SAĞ KANAT */}
-      <OpponentPanel
-        side="left"
-        player={leftOpp}
-        isBidding={bidding && cur.leaderRoomPlayerId === leftOpp.id}
-        currentBid={currentBid}
-        message={messages[leftOpp.id]}
-        open={openPanel === PANEL.squad(leftOpp.id)}
-        onOpen={() => togglePanel(PANEL.squad(leftOpp.id))}
-        onClose={closePanel}
-      />
-      <OpponentPanel
-        side="right"
-        player={rightOpp}
-        isBidding={bidding && cur.leaderRoomPlayerId === rightOpp.id}
-        currentBid={currentBid}
-        message={messages[rightOpp.id]}
-        open={openPanel === PANEL.squad(rightOpp.id)}
-        onOpen={() => togglePanel(PANEL.squad(rightOpp.id))}
-        onClose={closePanel}
-      />
+      {openPanel === PANEL.SQUADS && (
+        <SquadsSheet
+          players={players}
+          myId={myId}
+          startingBudget={startingBudget}
+          liveLine={bidding ? `İhale sürüyor · ${secondsLeft ?? 0} sn · ${currentBid}M €` : null}
+          onClose={closePanel}
+        />
+      )}
+      {openPanel === PANEL.CHAT && <QuickChatSheet onSend={sendQuickReply} onClose={closePanel} />}
 
-      {/* 3. KENDİ KADRON */}
-      <SquadPanel
-        open={openPanel === PANEL.squad(myId)}
-        title="Senin Kadron"
-        squad={me.squad}
-        onClose={closePanel}
-      />
-
-      {/* 4. ALT KONTROL PANELİ */}
-      <BottomBar
-        me={me}
-        currentBid={currentBid}
-        idleText={idleText}
-        lockedText={lockedText}
-        amIWinning={amIWinning}
-        message={messages[myId]}
-        squadOpen={openPanel === PANEL.squad(myId)}
-        onToggleSquad={() => togglePanel(PANEL.squad(myId))}
-        onBid={handleBid}
-        onPass={handlePass}
-      />
-
-      {/* 5. BÜTÜN KADROLAR BUTONU */}
-      <button
-        onClick={() => togglePanel(PANEL.ALL_SQUADS)}
-        className="absolute top-6 left-6 z-30 flex items-center gap-2 px-4 py-2 rounded-xl border border-emerald-500/40 bg-slate-900/80 hover:bg-slate-800 hover:border-emerald-400 text-emerald-300 text-xs font-bold tracking-wider uppercase backdrop-blur-sm shadow-md transition-all"
-      >
-        <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-          <rect x="3" y="4" width="5" height="16" rx="1" />
-          <rect x="9.5" y="4" width="5" height="16" rx="1" />
-          <rect x="16" y="4" width="5" height="16" rx="1" />
-        </svg>
-        Bütün Kadrolar
-      </button>
-
-      {/* 6. HIZLI MESAJ BALONU */}
-      <QuickChat
-        open={openPanel === PANEL.CHAT}
-        onToggle={() => togglePanel(PANEL.CHAT)}
-        onClose={closePanel}
-        onSend={sendQuickReply}
-      />
-
-      {/* 7. BÜTÜN KADROLAR EKRANI */}
-      <AllSquadsOverlay
-        open={openPanel === PANEL.ALL_SQUADS}
-        onClose={closePanel}
-        myId={myId}
-        timeLeft={bidding ? secondsLeft ?? 0 : 0}
-        currentBid={currentBid}
-        participants={[leftOpp, me, rightOpp]}
-      />
-
-      {/* 8. UYARI (teklif reddedildi vb.) */}
+      {/* Uyarı (teklif reddedildi vb.) */}
       {state.toast && (
         <div
           key={state.toast.id}
-          className="absolute left-1/2 -translate-x-1/2 z-50 bg-red-950/90 border border-red-500/60 text-red-100 px-6 py-3 rounded-2xl font-bold shadow-xl animate-fade-in"
-          style={{ bottom: BOTTOM_BAR_HEIGHT + 20 }}
+          role="alert"
+          className="ui-panel ui-danger fixed left-1/2 -translate-x-1/2 bottom-28 z-50 px-4 py-3 font-bold text-sm max-w-[90vw] text-center animate-fade-in"
         >
-          ⚠️ {state.toast.text}
+          {state.toast.text}
         </div>
       )}
     </div>
