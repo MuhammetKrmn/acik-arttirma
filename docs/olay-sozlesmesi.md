@@ -8,7 +8,9 @@ Tüm uçların şeması ayrıca Swagger'da: `http://localhost:8080/swagger-ui.ht
 ## 1. Genel kurallar
 
 - Oyun 3 kişiliktir. Her oyuncunun başlangıç bütçesi **1000** (milyon €).
-- **Konsept**: hızlı oyunda rastgele belirlenir. "Oda Kur" ile kurulan özel odada konsepti kuran kişi seçer (bölüm 10). Zorluk seçimi yoktur. Konsept adı odanın cevabında `conceptName` olarak gelir.
+- **Konsept**: Rekabetçi Mod'da (hızlı oyun) rastgele belirlenir. "Oda Kur" ile kurulan özel odada konsepti (ya da sadece türünü) kuran kişi seçer (bölüm 10). Konsept adı odanın cevabında `conceptName` olarak gelir.
+- **Zorluk** = başlangıç bütçesi: `EASY` 1200, `MEDIUM` 1000, `HARD` 800. Rekabetçi Mod'da rastgele, Oda Kur'da seçilir (seçilmezse `MEDIUM`). Odanın cevabında `difficulty` ve `startingBudget` olarak gelir.
+- **Rekabetçi Mod mu, özel oda mı?** `privateRoom: false` ise Rekabetçi Mod odasıdır (liderlik tablosuna sadece bunlar sayılacak).
 - Kimlik: misafir girişinden dönen `playerToken`. REST isteklerinde `X-Player-Token` başlığı, WebSocket'te STOMP CONNECT başlığı olarak gönderilir.
 - Kartların reyting ve fiziksel değerleri (`overall_rating`, `pac`, `sho`...) oyun bitene kadar hiçbir REST/WebSocket cevabında yoktur. Sadece oyun sonu sonucunda (`game_finished` olayı ve `GET /api/rooms/{id}/result`) puanlar görünür.
 - Fiyatlar tamsayıdır (milyon €).
@@ -20,7 +22,7 @@ Tüm uçların şeması ayrıca Swagger'da: `http://localhost:8080/swagger-ui.ht
 3. 3. oyuncu katılınca oda `SETUP` olur.
 4. Oyunu sunucu başlatır: üç oyuncu da hazır olunca hemen, değilse oda dolduktan 30 sn sonra (bölüm 9). Oda `/topic/rooms/{id}` üzerinden `game_started` yayınlar. (`POST /api/rooms/{id}/start` sadece dev profilinde, test sayfası için vardır. Canlıda yoktur.)
 5. Yaklaşık 5 sn sonra ilk ihale açılır (`auction_started`). 22 ihale sırayla yapılır (T1 ve T2 kartları).
-6. Her ihalede: açan oyuncu açılış fiyatını otomatik verir ve lider olur. Diğerleri +1/+5/+10 ile yükseltir veya çekilir. Son kabul edilen tekliften **10 sn** sonra ihale kapanır, lider kartı alır (`auction_closed`). Sonraki ihale yaklaşık 3 sn sonra açılır.
+6. Her ihalede: açan oyuncu açılış fiyatını otomatik verir ve lider olur. Diğerleri +5/+10 ile yükseltir veya çekilir (+1 kaldırıldı). Son kabul edilen tekliften **10 sn** sonra ihale kapanır, lider kartı alır (`auction_closed`). Sonraki ihale yaklaşık 3 sn sonra açılır.
 7. 22 ihale bitince `auctions_finished`, kısa bir beklemeden sonra boş kalan slotlar için Tier 3 / U19 ataması (`tier3_assigned`) ve oyun sonu (`game_finished`).
 
 Oda durumları: `LOBBY` → `SETUP` → `AUCTION_ACTIVE` → ... → `FINISHED`. Yarıda kalan oyun: `CANCELLED` (bölüm 6).
@@ -36,7 +38,7 @@ Mevkiler: `GK, LB, CB, RB, CDM, CM, CAM, LW, ST, RW` (CB_1 ve CB_2 ikisi de CB m
 | `GET /api/guests/me` | başlık: `X-Player-Token` | 200 `{ "userId", "username", "guest" }` (playerToken dönmez). Anahtar geçersizse 401 `TOKEN_INVALID` |
 | `PATCH /api/guests/me` | başlık: `X-Player-Token`, gövde: `{ "username": "muho" }` (2-20 karakter) | 200 `{ "userId", "username", "guest" }`. Hesap (userId, playerToken) aynı kalır |
 | `GET /api/concepts` | - | 200 oynanabilir konseptlerin `ConceptView` listesi (bölüm 10) |
-| `POST /api/rooms` | başlık: `X-Player-Token`. Gövde isteğe bağlı: `{ "conceptId": 5 }` (yoksa konsept rastgele). Kullanıcı başına dakikada 5 | 201 `RoomView` (durum `LOBBY`, `privateRoom: true`, `roomCode` dolu). Bölüm 10 |
+| `POST /api/rooms` | başlık: `X-Player-Token`. Gövde isteğe bağlı: `{ "conceptId": 5, "category": "DERBY", "difficulty": "HARD" }` (bölüm 10). Kullanıcı başına dakikada 5 | 201 `RoomView` (durum `LOBBY`, `privateRoom: true`, `roomCode` dolu). Bölüm 10 |
 | `GET /api/rooms` | - | 200 katılıma açık (`LOBBY`), herkese açık odaların `RoomView` listesi. Özel odalar listelenmez, `roomCode` her zaman `null` |
 | `POST /api/rooms/join-by-code` | başlık: `X-Player-Token`, gövde: `{ "code": "K7M2QX" }`. Kullanıcı başına dakikada 10 | 200 `RoomView`. Bölüm 10 |
 | `POST /api/rooms/{roomId}/join` | başlık: `X-Player-Token`. Sadece herkese açık odalar | 200 `RoomView`. Özel odada 404 `ROOM_NOT_FOUND` |
@@ -60,6 +62,7 @@ Mevkiler: `GK, LB, CB, RB, CDM, CM, CAM, LW, ST, RW` (CB_1 ve CB_2 ikisi de CB m
   "status": "LOBBY",
   "conceptName": "Şampiyonlar Ligi",
   "startingBudget": 1000,
+  "difficulty": "MEDIUM",
   "privateRoom": false,
   "players": [
     { "roomPlayerId": 11, "userId": 3, "seatNumber": 1, "username": "Kursat", "budget": 1000 }
@@ -102,7 +105,7 @@ Mevkiler: `GK, LB, CB, RB, CDM, CM, CAM, LW, ST, RW` (CB_1 ve CB_2 ikisi de CB m
 | 401 | `TOKEN_REQUIRED` / `TOKEN_INVALID` | `X-Player-Token` yok veya geçersiz |
 | 403 | `NOT_IN_ROOM` | Odanın oyuncusu değilsin (oda, lobi, canlı durum ve sonuç uçları sadece oyunculara açık) |
 | 404 | `ROOM_NOT_FOUND` / `GAME_NOT_STARTED` / `CONCEPT_NOT_FOUND` | Oda yok (yanlış oda kodu dahil) / oyun başlamadı / seçilen konsept yok |
-| 409 | `ROOM_NOT_IN_LOBBY`, `ROOM_FULL`, `GAME_ALREADY_STARTED`, `GAME_NOT_FINISHED`, `CONCEPT_NOT_PLAYABLE`, `GAME_CANCELLED` | Duruma uygun olmayan istek (`CONCEPT_NOT_PLAYABLE`: seçilen konseptin kart havuzu eksik, `GAME_CANCELLED`: oyun iptal edildi, bölüm 6) |
+| 409 | `ROOM_NOT_IN_LOBBY`, `ROOM_FULL`, `GAME_ALREADY_STARTED`, `GAME_NOT_FINISHED`, `CONCEPT_NOT_PLAYABLE`, `CATEGORY_NOT_PLAYABLE`, `GAME_CANCELLED` | Duruma uygun olmayan istek (`CONCEPT_NOT_PLAYABLE`: seçilen konseptin kart havuzu eksik, `CATEGORY_NOT_PLAYABLE`: seçilen türde oynanabilir konsept yok, `GAME_CANCELLED`: oyun iptal edildi, bölüm 6) |
 | 503 | `NO_PLAYABLE_CONCEPT` | Oynanabilir konsept yok |
 | 429 | `RATE_LIMITED` | Çok sık istek: misafir açma (IP başına 10/dk), oda kurma (5/dk), kodla katılma (10/dk). Biraz bekleyip tekrar denenir |
 
@@ -119,7 +122,7 @@ Not: İstek gövdesi hiç yoksa veya bozuk JSON ise Spring'in standart 400 cevab
   - `/user/queue/bids`: sadece sana giden olaylar (`bid_rejected`, `withdraw_rejected`)
   - `/user/queue/errors`: iş kuralı hataları `{ "code", "message" }` (ör. odada değilsin)
 - Göndereceğin mesajlar:
-  - `/app/rooms/{roomId}/bid` gövde `{ "expectedPrice": 25, "increment": 5 }`. `expectedPrice` ekranda gördüğün güncel fiyat, `increment` 1, 5 veya 10.
+  - `/app/rooms/{roomId}/bid` gövde `{ "expectedPrice": 25, "increment": 5 }`. `expectedPrice` ekranda gördüğün güncel fiyat, `increment` 5 veya 10 (başka değer `INVALID_INCREMENT` ile reddedilir).
   - `/app/rooms/{roomId}/withdraw` gövdesiz. Bu ihaleden çekilir, bir daha giremezsin. Lider çekilemez.
 
 ## 5. Olaylar
@@ -212,13 +215,13 @@ Her olay şu zarfla gelir: `{ "type": "...", "data": { ... } }`.
 
 22 ihaleden sonra her slot için (`GK` → `RW` sırasıyla): sabit fiyatla otomatik atama. Hücum slotları (`LW`, `ST`, `RW`) 30, diğerleri 20. Bütçesi yetiyorsa oyuncu o slotun Tier 3 kartını alır (`TIER3_AUTO`). Yetmiyorsa fiyatı 0 olan, konseptin U19 havuzundan rastgele bir ceza kartı verilir (`U19_PENALTY`). Aynı futbolcu bir kadroda iki kez bulunmaz.
 
-## 9. Lobi (F8)
+## 9. Lobi (F8)   
 
 Hızlı oyun için `POST /api/rooms/quick-join`, özel oda için bölüm 10'daki uçlar kullanılır. Lobi ikisinde de aynı çalışır. Oyunu frontend başlatmaz, sunucu başlatır.
 
 | Uç | İstek | Cevap |
 | --- | --- | --- |
-| `POST /api/rooms/quick-join` | başlık `X-Player-Token`, gövde yok | 200 `RoomView`. En eski açık odaya sokar (süre sınırı yok), yoksa oda kurar. Zaten bekleyen bir odadaysan o oda döner |
+| `POST /api/rooms/quick-join` | başlık `X-Player-Token`, gövde yok | 200 `RoomView`. Rekabetçi Mod: en eski açık odaya sokar (süre sınırı yok), yoksa rastgele konsept ve **rastgele zorlukla** oda kurar. Zaten bekleyen bir odadaysan o oda döner |
 | `GET /api/rooms/{roomId}/lobby` | başlık `X-Player-Token`. Sadece odanın oyuncuları | 200 `LobbyView`. Token yoksa 401, odada değilsen 403 `NOT_IN_ROOM` |
 | `POST /api/rooms/{roomId}/ready` | başlık `X-Player-Token`. Gövde yok veya `{ "ready": true }` = hazırım, `{ "ready": false }` = iptal | 200 `LobbyView`. Odada değilsen 403 `NOT_IN_ROOM`, oyun başladıysa 409 `GAME_ALREADY_STARTED` |
 | `POST /api/rooms/{roomId}/leave` | başlık `X-Player-Token`, gövde yok | 204 (gövdesiz). Oyun başlamadan her an çıkılabilir (hazır olsan da, sayaç sürse de). Odada değilsen 403 `NOT_IN_ROOM`, oyun başladıysa 409 `GAME_ALREADY_STARTED`, oda yoksa 404 `ROOM_NOT_FOUND` |
@@ -241,6 +244,7 @@ Olay: `lobby_updated` (`/topic/rooms/{roomId}`), lobi her değiştiğinde (biri 
   "status": "LOBBY",
   "conceptName": "Şampiyonlar Ligi",
   "startingBudget": 1000,
+  "difficulty": "MEDIUM",
   "privateRoom": false,
   "players": [
     { "roomPlayerId": 11, "userId": 3, "seatNumber": 1, "username": "Kursat", "ready": true,
@@ -265,14 +269,33 @@ Olay: `lobby_updated` (`/topic/rooms/{roomId}`), lobi her değiştiğinde (biri 
 | Uç | İstek | Cevap |
 | --- | --- | --- |
 | `GET /api/concepts` | - | 200 `ConceptView` listesi: aktif ve kart havuzu eksiksiz konseptler, `conceptId` sırasıyla |
-| `POST /api/rooms` | başlık `X-Player-Token`, gövde `{ "conceptId": 5 }` (yoksa konsept rastgele) | 201 `RoomView`, `privateRoom: true`, `roomCode` dolu. Kuran 1. koltuğa oturur. Konsept yoksa 404 `CONCEPT_NOT_FOUND`, kart havuzu eksikse 409 `CONCEPT_NOT_PLAYABLE` |
+| `POST /api/rooms` | başlık `X-Player-Token`, gövde (hepsi isteğe bağlı) `{ "conceptId": 5, "category": "DERBY", "difficulty": "HARD" }` | 201 `RoomView`, `privateRoom: true`, `roomCode` dolu. Kuran 1. koltuğa oturur. Konsept yoksa 404 `CONCEPT_NOT_FOUND`, kart havuzu eksikse 409 `CONCEPT_NOT_PLAYABLE`, seçilen türde oynanabilir konsept yoksa 409 `CATEGORY_NOT_PLAYABLE` |
 | `POST /api/rooms/join-by-code` | başlık `X-Player-Token`, gövde `{ "code": "K7M2QX" }` | 200 `RoomView`. Kod yanlışsa 404 `ROOM_NOT_FOUND`, oda doluysa 409 `ROOM_FULL`, oyun başladıysa 409 `ROOM_NOT_IN_LOBBY` |
 
 ConceptView:
 ```json
-{ "conceptId": 5, "conceptName": "Şampiyonlar Ligi", "description": "...", "photoUrl": "..." }
+{ "conceptId": 5, "conceptName": "Şampiyonlar Ligi", "description": "...", "photoUrl": "...", "category": "LEAGUE" }
 ```
 `description` ve `photoUrl` boş (`null`) olabilir.
+
+Oda Kur gövdesi:
+- `conceptId` verilirse o konsept kullanılır (`category` yok sayılır).
+- `conceptId` yok, `category` varsa: **o türden rastgele** bir konsept ("bu türden rastgele" seçeneği).
+- İkisi de yoksa: bütün oynanabilir konseptlerden rastgele.
+- `difficulty`: `EASY` (1200), `MEDIUM` (1000), `HARD` (800). Yoksa `MEDIUM`. Geçersiz değer (ör. `"ZOR"`) 400 döner.
+
+Konsept türleri (`category`):
+
+| Değer | Tür | Örnek |
+| --- | --- | --- |
+| `NATIONAL` | Milli Takımlar | Türkiye, Fransa |
+| `CONTINENT` | Kıtalar | Avrupa, Amerika |
+| `DERBY` | Derbiler | FB-GS, Barça-Real |
+| `LEAGUE` | Ligler | Süper Lig, Premier Lig |
+| `WORLD_CUP` | Dünya Kupası | 2010, 2014, 2018, 2022, 2026 |
+| `OTHER` | Diğer | Tüm Zamanlar, 30 Yaş, Wonderkid |
+
+Tür veritabanında `concepts.category` sütunundadır (V14), varsayılan `OTHER`. Konsept eklenirken tür de girilmelidir.
 
 Oda kodu:
 - 6 karakter, büyük harf ve rakam. Karışmasın diye `0, O, 1, I` kullanılmaz (ör. `K7M2QX`).

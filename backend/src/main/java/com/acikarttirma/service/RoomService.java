@@ -8,6 +8,8 @@ import com.acikarttirma.model.Room;
 import com.acikarttirma.model.RoomCodes;
 import com.acikarttirma.model.RoomPlayer;
 import com.acikarttirma.model.User;
+import com.acikarttirma.model.enums.ConceptCategory;
+import com.acikarttirma.model.enums.Difficulty;
 import com.acikarttirma.model.enums.RoomStatus;
 import com.acikarttirma.repository.AuctionItemRepository;
 import com.acikarttirma.repository.ConceptRepository;
@@ -27,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class RoomService {
 
+    /** Varsayılan (Orta) bütçe. Oda Kur'da zorlukla değişir, Rekabetçi Mod'da rastgeledir. */
     public static final int STARTING_BUDGET = 1000;
     public static final int ROOM_SIZE = 3;
     /** Lobide beklenen odalar: buradayken odaya girilebilir ve odadan çıkılabilir. */
@@ -56,27 +59,35 @@ public class RoomService {
         this.cardDrawer = cardDrawer;
     }
 
-    /** Herkese açık oda kurar, konsepti seed ile rastgele seçer (hızlı eşleşme ve testler). */
+    /** Herkese açık oda kurar (Orta zorluk), konsepti seed ile rastgele seçer (testler). */
     @Transactional
     public RoomView createRoom(String token, Long requestedSeed) {
         return createRoom(token, requestedSeed, null, false);
     }
 
-    /**
-     * Oda kurar, kuran kişi 1. koltuğa oturur. conceptId verilirse o konsept (oynanabilir olmalı),
-     * verilmezse seed ile rastgele seçilir. privateRoom: "Oda Kur" ile kurulan, sadece kodla girilen oda.
-     */
     @Transactional
     public RoomView createRoom(String token, Long requestedSeed, Long conceptId, boolean privateRoom) {
+        return createRoom(token, requestedSeed, conceptId, null, null, privateRoom);
+    }
+
+    /**
+     * Oda kurar, kuran kişi 1. koltuğa oturur. conceptId verilirse o konsept (oynanabilir olmalı),
+     * verilmezse category türünden (null ise herhangi bir türden) seed ile rastgele seçilir.
+     * difficulty bütçeyi belirler (null ise MEDIUM). privateRoom: "Oda Kur" ile kurulan, sadece kodla girilen oda.
+     */
+    @Transactional
+    public RoomView createRoom(String token, Long requestedSeed, Long conceptId, ConceptCategory category,
+                               Difficulty difficulty, boolean privateRoom) {
         User user = guestService.authenticate(token);
         long seed = requestedSeed != null ? requestedSeed : ThreadLocalRandom.current().nextLong();
-        Concept concept = conceptId != null ? playableConcept(conceptId) : pickConcept(seed);
-        Room room = new Room(concept, STARTING_BUDGET, seed, privateRoom);
+        Concept concept = conceptId != null ? playableConcept(conceptId) : pickConcept(seed, category);
+        int budget = (difficulty != null ? difficulty : Difficulty.MEDIUM).budget();
+        Room room = new Room(concept, budget, seed, privateRoom);
         while (roomRepository.existsByRoomCode(room.getRoomCode())) {
             room.regenerateRoomCode();
         }
         room = roomRepository.save(room);
-        roomPlayerRepository.save(new RoomPlayer(room, user, (short) 1, STARTING_BUDGET));
+        roomPlayerRepository.save(new RoomPlayer(room, user, (short) 1, budget));
         return toView(room);
     }
 
@@ -135,7 +146,8 @@ public class RoomService {
                 // Bu arada dolmuş olabilir, sıradaki odayı dene.
             }
         }
-        return createRoom(token, null);
+        // Rekabetçi Mod: konsept ve zorluk rastgele.
+        return createRoom(token, null, null, null, Difficulty.random(), false);
     }
 
     /**
@@ -234,7 +246,8 @@ public class RoomService {
     @Transactional(readOnly = true)
     public List<ConceptView> listPlayableConcepts() {
         return playableConcepts().stream()
-                .map(c -> new ConceptView(c.getId(), c.getConceptName(), c.getDescription(), c.getPhotoUrl()))
+                .map(c -> new ConceptView(c.getId(), c.getConceptName(), c.getDescription(), c.getPhotoUrl(),
+                        c.getCategory()))
                 .toList();
     }
 
@@ -268,11 +281,19 @@ public class RoomService {
         return concept;
     }
 
-    private Concept pickConcept(long seed) {
+    /** category null ise bütün oynanabilir konseptlerden, değilse o türdekilerden seed ile rastgele seçer. */
+    private Concept pickConcept(long seed, ConceptCategory category) {
         List<Concept> eligible = playableConcepts();
         if (eligible.isEmpty()) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "NO_PLAYABLE_CONCEPT",
                     "Oyuna uygun konsept yok (kart havuzu eksik)");
+        }
+        if (category != null) {
+            eligible = eligible.stream().filter(c -> c.getCategory() == category).toList();
+            if (eligible.isEmpty()) {
+                throw new ApiException(HttpStatus.CONFLICT, "CATEGORY_NOT_PLAYABLE",
+                        "Bu türde oynanabilir konsept yok");
+            }
         }
         return eligible.get(new Random(seed ^ 0x5DEECE66DL).nextInt(eligible.size()));
     }
@@ -293,6 +314,7 @@ public class RoomService {
                         p.getUser().getUsername(), p.getCurrentBudget()))
                 .toList();
         return new RoomView(room.getId(), withCode ? room.getRoomCode() : null, room.getStatus(),
-                room.getConcept().getConceptName(), room.getStartingBudget(), room.isPrivateRoom(), players);
+                room.getConcept().getConceptName(), room.getStartingBudget(),
+                Difficulty.fromBudget(room.getStartingBudget()), room.isPrivateRoom(), players);
     }
 }

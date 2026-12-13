@@ -40,7 +40,7 @@ class AuctionCloseTest {
     void cekilenOyuncuBirDahaTeklifVeremez() {
         Auction a = auction();
         assertTrue(a.withdraw(2).accepted());
-        BidResult r = a.placeBid(2, 30, 1);
+        BidResult r = a.placeBid(2, 30, 5);
         assertFalse(r.accepted());
         assertEquals(BidRejectReason.PLAYER_WITHDRAWN, r.reason());
     }
@@ -85,7 +85,7 @@ class AuctionCloseTest {
 
     @Test
     void butcesiFiyatinUstunuAsmayanOyuncuYarisamaz() {
-        PlayerState poor = new PlayerState(2, 30); // 31 veremez
+        PlayerState poor = new PlayerState(2, 30); // 35 veremez
         Auction a = new Auction(SLOT, 30, List.of(p1, poor, p3), 1);
         assertFalse(a.isDecided());
         a.withdraw(3);
@@ -120,7 +120,7 @@ class AuctionCloseTest {
     void kapaliIhaledeIslemYapilamazVeTekrarKapatilamaz() {
         Auction a = auction();
         a.close();
-        assertEquals(BidRejectReason.AUCTION_CLOSED, a.placeBid(2, 30, 1).reason());
+        assertEquals(BidRejectReason.AUCTION_CLOSED, a.placeBid(2, 30, 5).reason());
         assertEquals(WithdrawRejectReason.AUCTION_CLOSED, a.withdraw(2).reason());
         assertThrows(IllegalStateException.class, a::close);
     }
@@ -129,9 +129,9 @@ class AuctionCloseTest {
     void kopanOyuncuCekilmisSayilirVeDonseDeGiremez() {
         Auction a = auction();
         a.onPlayerDisconnected(2);
-        assertFalse(a.placeBid(2, 30, 1).accepted());
+        assertFalse(a.placeBid(2, 30, 5).accepted());
         p2.setConnected(true); // geri geldi
-        assertEquals(BidRejectReason.PLAYER_WITHDRAWN, a.placeBid(2, 30, 1).reason());
+        assertEquals(BidRejectReason.PLAYER_WITHDRAWN, a.placeBid(2, 30, 5).reason());
     }
 
     @Test

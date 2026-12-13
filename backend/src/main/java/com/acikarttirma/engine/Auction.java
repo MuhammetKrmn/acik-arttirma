@@ -17,10 +17,11 @@ import java.util.Set;
  */
 public final class Auction {
 
-    public static final Set<Integer> ALLOWED_INCREMENTS = Set.of(1, 5, 10);
+    /** +1M kaldırıldı (F10): sadece +5 ve +10. */
+    public static final Set<Integer> ALLOWED_INCREMENTS = Set.of(5, 10);
 
     /** Bir oyuncunun teklif verebilmesi için fiyatın üstüne en az bu kadar bütçesi olmalı. */
-    private static final int MIN_INCREMENT = 1;
+    private static final int MIN_INCREMENT = 5;
 
     private final Slot slot;
     private final Map<Long, PlayerState> players = new LinkedHashMap<>();

@@ -5,6 +5,8 @@ import com.acikarttirma.dto.LobbyView;
 import com.acikarttirma.dto.RoomView;
 import com.acikarttirma.exception.ApiException;
 import com.acikarttirma.model.User;
+import com.acikarttirma.model.enums.ConceptCategory;
+import com.acikarttirma.model.enums.Difficulty;
 import com.acikarttirma.model.enums.RoomStatus;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -111,8 +113,17 @@ public class LobbyService {
      * önce oradan çıkarılır, böylece aynı anda iki odada olmaz.
      */
     public RoomView createPrivateRoom(String token, Long seed, Long conceptId) {
+        return createPrivateRoom(token, seed, conceptId, null, null);
+    }
+
+    /**
+     * "Oda Kur": seçilen konsept (yoksa category türünden, o da yoksa herhangi biri rastgele) ve zorlukla
+     * (yoksa MEDIUM) özel oda kurar. Başka bir lobide bekliyorsan oradan çıkarılırsın.
+     */
+    public RoomView createPrivateRoom(String token, Long seed, Long conceptId, ConceptCategory category,
+                                      Difficulty difficulty) {
         User user = guestService.authenticate(token);
-        RoomView room = roomService.createRoom(token, seed, conceptId, true);
+        RoomView room = roomService.createRoom(token, seed, conceptId, category, difficulty, true);
         leaveOtherLobbies(user.getId(), room.roomId());
         onRoomChanged(room);
         return room;
@@ -518,6 +529,7 @@ public class LobbyService {
                         state.offlineUntil.get(p.userId())))
                 .toList();
         return new LobbyView(room.roomId(), room.roomCode(), room.status(), room.conceptName(), room.startingBudget(),
+                room.difficulty(),
                 room.privateRoom(), players,
                 state.deadlineMs, state.pausedRemainingMs != null, System.currentTimeMillis());
     }

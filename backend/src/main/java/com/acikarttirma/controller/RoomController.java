@@ -6,6 +6,8 @@ import com.acikarttirma.dto.LiveStateView;
 import com.acikarttirma.dto.LobbyView;
 import com.acikarttirma.dto.ReadyRequest;
 import com.acikarttirma.dto.RoomView;
+import com.acikarttirma.model.enums.ConceptCategory;
+import com.acikarttirma.model.enums.Difficulty;
 import com.acikarttirma.service.AuctionOrchestrator;
 import com.acikarttirma.service.LobbyService;
 import com.acikarttirma.service.RoomService;
@@ -46,7 +48,8 @@ public class RoomController {
     }
 
     /**
-     * "Oda Kur": özel oda. Gövde isteğe bağlı: { "conceptId": 5 } (yoksa konsept rastgele).
+     * "Oda Kur": özel oda. Gövde isteğe bağlı: { "conceptId": 5, "difficulty": "HARD", "category": "DERBY" }.
+     * conceptId yoksa category türünden (o da yoksa herhangi bir) konsept rastgele seçilir, difficulty yoksa MEDIUM.
      * seed sadece app.allow-client-seed=true iken (dev) kullanılır, prod'da yok sayılır.
      */
     @PostMapping
@@ -56,7 +59,9 @@ public class RoomController {
         rateLimiter.roomCreate(token);
         Long seed = request != null && allowClientSeed ? request.seed() : null;
         Long conceptId = request != null ? request.conceptId() : null;
-        return lobbyService.createPrivateRoom(token, seed, conceptId);
+        ConceptCategory category = request != null ? request.category() : null;
+        Difficulty difficulty = request != null ? request.difficulty() : null;
+        return lobbyService.createPrivateRoom(token, seed, conceptId, category, difficulty);
     }
 
     /** Tek tıkla eşleşme: açık odaya sokar, yoksa oda kurar. */
