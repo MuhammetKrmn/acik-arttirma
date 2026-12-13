@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
 import Sheet from './ui/Sheet';
+import { buildCatalog } from '../game/conceptTypes';
 
-// Listenin ilk seçeneği: conceptId yok, sunucu konsepti rastgele seçer.
-const RANDOM = { conceptId: null, conceptName: 'Rastgele', description: 'Konsept sunucuda rastgele seçilir.' };
+// Zorluk: backend desteği gelene kadar sadece Orta seçilebilir (bkz. son kararlar, madde 6).
+const LEVELS = [
+  { id: 'EASY', name: 'Kolay', money: '1.200M €', ready: false },
+  { id: 'MEDIUM', name: 'Orta', money: '1.000M €', ready: true },
+  { id: 'HARD', name: 'Zor', money: '800M €', ready: false },
+];
 
 function createMessage(err) {
   switch (err.code) {
@@ -50,15 +55,32 @@ function joinMessage(err) {
 // "Oda Kur" ve "Odaya Katıl" penceresi (mode: 'create' | 'join').
 // Oda Kur: konsept seç (ya da rastgele) ve özel oda kur. Odaya Katıl: 6 haneli kodla gir.
 export default function RoomCard({ session, mode, onClose, onJoined, onLogout }) {
-  const [selectedId, setSelectedId] = useState(null); // null: rastgele
+  const [typeId, setTypeId] = useState('RANDOM'); // 'RANDOM' ya da katalogdaki tür
+  const [pickedId, setPickedId] = useState(null); // seçilen konsept; null: bu türden rastgele
   const [code, setCode] = useState('');
   const [concepts, setConcepts] = useState(null); // null: henüz yüklenmedi
   const [conceptsError, setConceptsError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
-  const items = [RANDOM, ...(concepts ?? [])];
-  const current = items.find((k) => k.conceptId === selectedId) ?? RANDOM;
+  const catalog = buildCatalog(concepts);
+  const type = catalog.find((t) => t.id === typeId) ?? null; // null: tamamen rastgele
+  const playable = type ? type.concepts.filter((c) => c.available) : [];
+  const picked = playable.find((c) => c.conceptId === pickedId) ?? null;
+
+  const chooseType = (id) => {
+    setError(null);
+    setTypeId(id);
+    setPickedId(null);
+  };
+
+  // Gönderilecek konsept: tamamen rastgele → null (sunucu seçer); "bu türden rastgele" → türün oynanabilir
+  // konseptlerinden biri (backend "türden rastgele"yi destekleyene kadar seçim burada yapılır).
+  const conceptIdToSend = () => {
+    if (!type) return null;
+    if (picked) return picked.conceptId;
+    return playable[Math.floor(Math.random() * playable.length)].conceptId;
+  };
 
   // Oda Kur açılınca konseptleri çek (setState sadece cevap gelince, effect içinde senkron değil)
   useEffect(() => {
@@ -94,7 +116,7 @@ export default function RoomCard({ session, mode, onClose, onJoined, onLogout })
     setBusy(true);
     setError(null);
     try {
-      const room = await api.createRoom(session.playerToken, current.conceptId);
+      const room = await api.createRoom(session.playerToken, conceptIdToSend());
       onJoined(room);
     } catch (err) {
       if (isAuthError(err)) {
@@ -162,49 +184,107 @@ export default function RoomCard({ session, mode, onClose, onJoined, onLogout })
     );
   }
 
+  const summary = !type
+    ? 'Konsept tamamen rastgele'
+    : `${type.name} · ${picked ? picked.name : 'bu türden rastgele'}`;
+
   return (
     <Sheet title="Oda Kur" onClose={close} wide>
-      <section className="flex flex-col gap-3" aria-labelledby="concept-title">
-        <h3 id="concept-title" className="ui-display text-lg" style={{ fontStyle: 'normal' }}>
-          Konsept
+      <section className="flex flex-col gap-2" aria-labelledby="level-title">
+        <h3 id="level-title" className="ui-display text-lg" style={{ fontStyle: 'normal' }}>
+          Zorluk
         </h3>
-
-        {conceptsLoading && <p className="ui-muted text-sm">Konseptler yükleniyor…</p>}
-        {conceptsError && (
-          <div className="flex items-center gap-3">
-            <p className="ui-danger text-sm font-bold flex-1">{conceptsError}</p>
-            <button type="button" onClick={retryConcepts} className="ui-btn-alt ui-press h-10 px-4 text-sm font-bold">
-              Tekrar dene
-            </button>
-          </div>
-        )}
-
-        <div role="radiogroup" aria-labelledby="concept-title" className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3">
-          {items.map((k) => {
-            const selected = k.conceptId === current.conceptId;
+        <div role="radiogroup" aria-labelledby="level-title" className="grid grid-cols-3 gap-2 sm:gap-3">
+          {LEVELS.map((l) => {
+            const selected = l.id === 'MEDIUM';
             return (
               <button
-                key={k.conceptId ?? 'random'}
+                key={l.id}
                 type="button"
                 role="radio"
                 aria-checked={selected}
-                onClick={() => {
-                  setError(null);
-                  setSelectedId(k.conceptId);
-                }}
-                className={`${selected ? 'ui-btn-primary' : 'ui-btn-alt'} ui-press min-h-12 px-3 py-2 text-left text-sm font-bold leading-tight`}
+                disabled={!l.ready}
+                className={`${selected ? 'ui-btn-primary' : 'ui-btn-alt'} ui-press h-16 flex flex-col items-center justify-center leading-tight`}
                 style={selected ? { clipPath: 'none' } : undefined}
               >
-                {k.conceptName}
+                <span className="ui-display text-lg" style={{ fontStyle: 'normal' }}>{l.name}</span>
+                <span className="text-xs font-bold">{l.ready ? l.money : 'Yakında'}</span>
               </button>
             );
           })}
         </div>
-
-        <p className="ui-muted text-sm min-h-[1.25rem]">{current.description ?? ''}</p>
       </section>
 
-      <p className="ui-muted text-xs">Özel oda puan vermez. Zorluk seçimi yakında geliyor, şimdilik herkes 1.000M € ile başlar.</p>
+      <section className="flex flex-col gap-2" aria-labelledby="type-title">
+        <h3 id="type-title" className="ui-display text-lg" style={{ fontStyle: 'normal' }}>
+          Konsept türü
+        </h3>
+        <div role="radiogroup" aria-labelledby="type-title" className="flex flex-wrap gap-2">
+          {[{ id: 'RANDOM', name: 'Rastgele' }, ...catalog].map((t) => {
+            const selected = t.id === typeId;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => chooseType(t.id)}
+                className={`${selected ? 'ui-btn-primary' : 'ui-btn-alt'} ui-press h-10 px-4 text-sm font-bold`}
+                style={{ clipPath: 'none', borderRadius: 'var(--chip-radius)' }}
+              >
+                {t.name}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {conceptsLoading && <p className="ui-muted text-sm">Konseptler yükleniyor…</p>}
+      {conceptsError && (
+        <div className="flex items-center gap-3">
+          <p className="ui-danger text-sm font-bold flex-1">{conceptsError}</p>
+          <button type="button" onClick={retryConcepts} className="ui-btn-alt ui-press h-10 px-4 text-sm font-bold">
+            Tekrar dene
+          </button>
+        </div>
+      )}
+
+      {!type ? (
+        <p className="ui-muted text-sm">Tür ve konsept sunucuda rastgele seçilir.</p>
+      ) : (
+        <section className="flex flex-col gap-2" aria-labelledby="concept-title">
+          <h3 id="concept-title" className="ui-display text-lg" style={{ fontStyle: 'normal' }}>
+            {type.name} konseptleri
+          </h3>
+          <div role="radiogroup" aria-labelledby="concept-title" className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3">
+            {[{ name: 'Bu türden rastgele', conceptId: null, available: playable.length > 0, random: true }, ...type.concepts].map((c) => {
+              const selected = c.random ? pickedId === null : c.conceptId === pickedId && c.available;
+              return (
+                <button
+                  key={c.name}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  disabled={!c.available}
+                  onClick={() => {
+                    setError(null);
+                    setPickedId(c.random ? null : c.conceptId);
+                  }}
+                  className={`${selected ? 'ui-btn-primary' : 'ui-btn-alt'} ui-press min-h-12 px-3 py-2 text-left text-sm font-bold leading-tight flex items-center justify-between gap-2`}
+                  style={{ clipPath: 'none', ...(c.random && !selected ? { borderStyle: 'dashed' } : {}) }}
+                >
+                  <span>{c.name}</span>
+                  {!c.available && <span className="text-[10px] uppercase tracking-wider opacity-80 shrink-0">Yakında</span>}
+                </button>
+              );
+            })}
+          </div>
+          {playable.length === 0 && !conceptsLoading && (
+            <p className="ui-muted text-sm">Bu türün konseptleri henüz eklenmedi. Başka bir tür seç.</p>
+          )}
+          {picked?.description && <p className="ui-muted text-sm">{picked.description}</p>}
+        </section>
+      )}
 
       {error && (
         <p role="alert" className="ui-danger text-sm font-bold">
@@ -212,9 +292,17 @@ export default function RoomCard({ session, mode, onClose, onJoined, onLogout })
         </p>
       )}
 
-      <button type="button" onClick={create} disabled={busy || conceptsLoading} className="ui-btn-primary ui-press ui-display h-14 text-2xl">
-        {busy ? 'Oda kuruluyor…' : 'Oda kur'}
-      </button>
+      <div className="flex flex-col gap-2">
+        <p className="ui-muted text-xs text-center">{summary} · Orta (1.000M €) · özel oda puan vermez</p>
+        <button
+          type="button"
+          onClick={create}
+          disabled={busy || conceptsLoading || (type !== null && playable.length === 0)}
+          className="ui-btn-primary ui-press ui-display h-14 text-2xl"
+        >
+          {busy ? 'Oda kuruluyor…' : 'Oda kur'}
+        </button>
+      </div>
     </Sheet>
   );
 }
