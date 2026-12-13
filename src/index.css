@@ -27,3 +27,374 @@ button:not(:disabled),
   88%  { opacity: 1; transform: translateY(0) scale(1); }
   100% { opacity: 0; transform: translateY(-4px) scale(0.98); }
 }
+/* ============================================================
+   TEMALAR
+   Yerleşim her temada aynı; tema sadece bu değişkenleri değiştirir.
+   <html data-theme="..."> ile seçilir (src/theme/themes.js).
+   Bir öğeye ayrıca data-theme verilirse o öğe o temayla çizilir
+   (Ayarlar'daki tema önizlemeleri böyle çalışır).
+   ============================================================ */
+
+:root,
+[data-theme='stadyum'] {
+  --bg: #05140f;
+  --bg-image:
+    radial-gradient(ellipse 70% 40% at 10% -5%, rgba(198, 255, 61, 0.28), transparent 70%),
+    radial-gradient(ellipse 70% 40% at 90% -5%, rgba(255, 61, 168, 0.25), transparent 70%),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.03) 0 64px, transparent 64px 128px);
+  --bg-size: auto;
+  --fg: #eafff4;
+  --muted: #a8dcc3;
+  --body: 'Barlow', system-ui, sans-serif;
+  --display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --display-weight: 900;
+  --display-style: italic;
+  --hero-size: clamp(64px, 11vw, 116px);
+  --hero-tracking: -1px;
+  --accent: #ff3da8;
+  --on-accent: #05140f;
+  --gold: #ffd23d;
+  --danger: #ff6b8a;
+  --ring: #c6ff3d;
+
+  --chip-bg: rgba(198, 255, 61, 0.1);
+  --chip-fg: #c6ff3d;
+  --chip-border: 2px solid #c6ff3d;
+  --chip-shadow: none;
+  --chip-radius: 999px;
+
+  --p-bg: #c6ff3d;
+  --p-fg: #05140f;
+  --p-border: 0;
+  --p-shadow: 0 0 34px rgba(198, 255, 61, 0.35);
+  --p-clip: polygon(0 0, 100% 0, 96% 100%, 0 100%);
+
+  --s-bg: rgba(255, 255, 255, 0.05);
+  --s-fg: #eafff4;
+  --s-sub: #a8dcc3;
+  --s-border: 2px solid rgba(234, 255, 244, 0.35);
+  --s-shadow: none;
+  --s2-bg: rgba(255, 255, 255, 0.05);
+  --s2-fg: #eafff4;
+  --s2-sub: #a8dcc3;
+
+  --panel-bg: rgba(5, 20, 15, 0.88);
+  --panel-border: 2px solid rgba(198, 255, 61, 0.45);
+  --panel-shadow: none;
+  --row-line: 1px solid rgba(255, 255, 255, 0.1);
+
+  --kicker-bg: #ff3da8;
+  --kicker-fg: #05140f;
+  --kicker-transform: skewX(-12deg);
+
+  --title-box-bg: transparent;
+  --title-box-border: 0;
+  --title-box-shadow: none;
+  --title-box-pad: 0;
+  --title-rotate: none;
+  --title-accent: #c6ff3d;
+  --title-accent-shadow: 6px 6px 0 #ff3da8;
+
+  --input-bg: rgba(255, 255, 255, 0.06);
+  --input-border: 2px solid rgba(234, 255, 244, 0.3);
+  --overlay: rgba(0, 0, 0, 0.65);
+  --sheet-bg: #071c15;
+  --sheet-border: 2px solid rgba(198, 255, 61, 0.45);
+  --sheet-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+  --press: translateY(1px);
+}
+
+[data-theme='album'] {
+  --bg: #f4ead5;
+  --bg-image: radial-gradient(rgba(27, 27, 27, 0.1) 1.5px, transparent 1.6px);
+  --bg-size: 14px 14px;
+  --fg: #1b1b1b;
+  --muted: #4a4a4a;
+  --body: 'Rubik', system-ui, sans-serif;
+  --display: 'Archivo Black', 'Arial Black', sans-serif;
+  --display-weight: 400;
+  --display-style: normal;
+  --hero-size: clamp(44px, 8vw, 88px);
+  --hero-tracking: -1px;
+  --accent: #1d4fd8;
+  --on-accent: #ffffff;
+  --gold: #e63322;
+  --danger: #c4231a;
+  --ring: #1d4fd8;
+
+  --chip-bg: #ffc21a;
+  --chip-fg: #1b1b1b;
+  --chip-border: 3px solid #1b1b1b;
+  --chip-shadow: 3px 3px 0 #1b1b1b;
+  --chip-radius: 0;
+
+  --p-bg: #e63322;
+  --p-fg: #ffffff;
+  --p-border: 4px solid #1b1b1b;
+  --p-shadow: 6px 6px 0 #1b1b1b;
+  --p-clip: none;
+
+  --s-bg: #1d4fd8;
+  --s-fg: #ffffff;
+  --s-sub: #dbe5ff;
+  --s-border: 4px solid #1b1b1b;
+  --s-shadow: 5px 5px 0 #1b1b1b;
+  --s2-bg: #ffffff;
+  --s2-fg: #1b1b1b;
+  --s2-sub: #4a4a4a;
+
+  --panel-bg: #ffffff;
+  --panel-border: 4px solid #1b1b1b;
+  --panel-shadow: 6px 6px 0 #ffc21a;
+  --row-line: 2px dashed #1b1b1b;
+
+  --kicker-bg: #e63322;
+  --kicker-fg: #ffffff;
+  --kicker-transform: rotate(-3deg);
+
+  --title-box-bg: #ffffff;
+  --title-box-border: 4px solid #1b1b1b;
+  --title-box-shadow: 10px 10px 0 #1d4fd8;
+  --title-box-pad: 14px 22px 18px;
+  --title-rotate: rotate(-2deg);
+  --title-accent: #e63322;
+  --title-accent-shadow: none;
+
+  --input-bg: #ffffff;
+  --input-border: 3px solid #1b1b1b;
+  --overlay: rgba(27, 27, 27, 0.55);
+  --sheet-bg: #f4ead5;
+  --sheet-border: 4px solid #1b1b1b;
+  --sheet-shadow: 10px 10px 0 #1b1b1b;
+  --press: translate(3px, 3px);
+}
+
+[data-theme='gazete'] {
+  --bg: #f3f0e8;
+  --bg-image: none;
+  --bg-size: auto;
+  --fg: #111111;
+  --muted: #555555;
+  --body: 'Source Serif 4', Georgia, serif;
+  --display: 'Oswald', 'Arial Narrow', sans-serif;
+  --display-weight: 700;
+  --display-style: normal;
+  --hero-size: clamp(52px, 10vw, 110px);
+  --hero-tracking: -1px;
+  --accent: #d6001c;
+  --on-accent: #ffffff;
+  --gold: #d6001c;
+  --danger: #c0001a;
+  --ring: #d6001c;
+
+  --chip-bg: transparent;
+  --chip-fg: #111111;
+  --chip-border: 2px solid #111111;
+  --chip-shadow: none;
+  --chip-radius: 0;
+
+  --p-bg: #111111;
+  --p-fg: #f3f0e8;
+  --p-border: 0;
+  --p-shadow: none;
+  --p-clip: none;
+
+  --s-bg: transparent;
+  --s-fg: #111111;
+  --s-sub: #555555;
+  --s-border: 2px solid #111111;
+  --s-shadow: none;
+  --s2-bg: transparent;
+  --s2-fg: #111111;
+  --s2-sub: #555555;
+
+  --panel-bg: #f3f0e8;
+  --panel-border: 1px solid #111111;
+  --panel-shadow: none;
+  --row-line: 1px dotted #999999;
+
+  --kicker-bg: #d6001c;
+  --kicker-fg: #ffffff;
+  --kicker-transform: none;
+
+  --title-box-bg: transparent;
+  --title-box-border: 0;
+  --title-box-shadow: 0 -5px 0 #111111, 0 5px 0 #111111;
+  --title-box-pad: 14px 0;
+  --title-rotate: none;
+  --title-accent: #111111;
+  --title-accent-shadow: none;
+
+  --input-bg: #ffffff;
+  --input-border: 1px solid #111111;
+  --overlay: rgba(17, 17, 17, 0.5);
+  --sheet-bg: #f3f0e8;
+  --sheet-border: 1px solid #111111;
+  --sheet-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+  --press: translateY(1px);
+}
+
+/* Sayfanın kenarları (telefonda çekince görünen alan) temanın zeminiyle aynı olsun */
+html {
+  background-color: var(--bg);
+}
+
+/* ---------- Ortak parçalar (her tema aynı sınıfları kullanır) ---------- */
+@layer components {
+  .ui-app {
+    background-color: var(--bg);
+    background-image: var(--bg-image);
+    background-size: var(--bg-size);
+    color: var(--fg);
+    font-family: var(--body);
+  }
+
+  .ui-display {
+    font-family: var(--display);
+    font-weight: var(--display-weight);
+    font-style: var(--display-style);
+    text-transform: uppercase;
+  }
+
+  .ui-muted {
+    color: var(--muted);
+  }
+
+  .ui-press {
+    transition: transform 120ms ease, filter 120ms ease;
+  }
+  .ui-press:hover:not(:disabled) {
+    filter: brightness(1.06);
+  }
+  .ui-press:active:not(:disabled) {
+    transform: var(--press);
+  }
+  .ui-press:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .ui-chip {
+    background: var(--chip-bg);
+    color: var(--chip-fg);
+    border: var(--chip-border);
+    box-shadow: var(--chip-shadow);
+    border-radius: var(--chip-radius);
+  }
+
+  .ui-btn-primary {
+    background: var(--p-bg);
+    color: var(--p-fg);
+    border: var(--p-border);
+    box-shadow: var(--p-shadow);
+    clip-path: var(--p-clip);
+  }
+
+  .ui-btn-secondary {
+    background: var(--s-bg);
+    color: var(--s-fg);
+    border: var(--s-border);
+    box-shadow: var(--s-shadow);
+  }
+  .ui-btn-secondary .ui-sub {
+    color: var(--s-sub);
+  }
+
+  .ui-btn-alt {
+    background: var(--s2-bg);
+    color: var(--s2-fg);
+    border: var(--s-border);
+    box-shadow: var(--s-shadow);
+  }
+  .ui-btn-alt .ui-sub {
+    color: var(--s2-sub);
+  }
+
+  .ui-panel {
+    background: var(--panel-bg);
+    border: var(--panel-border);
+    box-shadow: var(--panel-shadow);
+  }
+
+  .ui-row-line {
+    border-bottom: var(--row-line);
+  }
+
+  .ui-kicker {
+    display: inline-block;
+    background: var(--kicker-bg);
+    color: var(--kicker-fg);
+    transform: var(--kicker-transform);
+    font-family: var(--display);
+    font-weight: var(--display-weight);
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+  }
+
+  .ui-hero {
+    font-family: var(--display);
+    font-weight: var(--display-weight);
+    font-style: var(--display-style);
+    text-transform: uppercase;
+    font-size: var(--hero-size);
+    letter-spacing: var(--hero-tracking);
+    line-height: 0.92;
+    background: var(--title-box-bg);
+    border: var(--title-box-border);
+    box-shadow: var(--title-box-shadow);
+    padding: var(--title-box-pad);
+    transform: var(--title-rotate);
+  }
+  .ui-hero-accent {
+    color: var(--title-accent);
+    text-shadow: var(--title-accent-shadow);
+  }
+
+  .ui-input {
+    background: var(--input-bg);
+    border: var(--input-border);
+    color: var(--fg);
+  }
+  .ui-input::placeholder {
+    color: var(--muted);
+    opacity: 0.7;
+  }
+
+  .ui-overlay {
+    background: var(--overlay);
+  }
+
+  .ui-sheet {
+    background-color: var(--sheet-bg);
+    background-image: var(--bg-image);
+    background-size: var(--bg-size);
+    color: var(--fg);
+    border: var(--sheet-border);
+    box-shadow: var(--sheet-shadow);
+    font-family: var(--body);
+  }
+
+  .ui-danger {
+    color: var(--danger);
+  }
+
+  .ui-accent-bg {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  /* Klavyeyle gezenler için her temada görünen odak çerçevesi */
+  .ui-app :focus-visible,
+  .ui-sheet :focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 3px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-press,
+  .animate-fade-in {
+    transition: none;
+    animation: none;
+  }
+}
