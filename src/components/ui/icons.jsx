@@ -36,6 +36,14 @@ export function IconArrowRight(props) {
   );
 }
 
+export function IconArrowLeft(props) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M15 6l-6 6 6 6" />
+    </svg>
+  );
+}
+
 export function IconChevronRight(props) {
   return (
     <svg {...base} {...props}>
