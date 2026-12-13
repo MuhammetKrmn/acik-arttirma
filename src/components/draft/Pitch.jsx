@@ -4,8 +4,9 @@ import { slotLabel } from '../../game/labels';
 const TYPE_BADGE = { TIER3_AUTO: 'T3', U19_PENALTY: 'U19' };
 
 // Saha ve 11 slot. Bulunduğu kutuyu doldurur.
-// squad: { [slot]: { name, price, type } }. Reyting oyun bitene kadar gizli, fiyat gösterilir.
-export default function Pitch({ squad }) {
+// squad: { [slot]: { name, price, type, rating } }. Reyting oyun bitene kadar gizli: oyun sırasında fiyat,
+// sonuç ekranında (showRating) reyting ve fiyat gösterilir.
+export default function Pitch({ squad, showRating = false }) {
   return (
     <div
       className="relative w-full h-full min-h-[26rem] overflow-hidden"
@@ -39,7 +40,11 @@ export default function Pitch({ squad }) {
               {badge ? ` · ${badge}` : ''}
             </span>
             <span className="text-[11px] font-bold w-full truncate">{p ? p.name : 'Boş'}</span>
-            <span className="text-[10px] opacity-80">{p?.price != null ? `${p.price}M` : '—'}</span>
+            <span className="text-[10px] opacity-80">
+              {showRating && p?.rating != null ? <b className="text-xs">{p.rating}</b> : null}
+              {showRating && p?.rating != null && p?.price != null ? ' · ' : ''}
+              {p?.price != null ? `${p.price}M` : showRating ? '' : '—'}
+            </span>
           </div>
         );
       })}
