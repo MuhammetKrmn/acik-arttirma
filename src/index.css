@@ -55,6 +55,7 @@ button:not(:disabled),
   --on-accent: #05140f;
   --gold: #ffd23d;
   --danger: #ff6b8a;
+  --ok: #c6ff3d;
   --ring: #c6ff3d;
 
   --chip-bg: rgba(198, 255, 61, 0.1);
@@ -120,6 +121,7 @@ button:not(:disabled),
   --on-accent: #ffffff;
   --gold: #e63322;
   --danger: #c4231a;
+  --ok: #157a43;
   --ring: #1d4fd8;
 
   --chip-bg: #ffc21a;
@@ -185,6 +187,7 @@ button:not(:disabled),
   --on-accent: #ffffff;
   --gold: #d6001c;
   --danger: #c0001a;
+  --ok: #0a7a3d;
   --ring: #d6001c;
 
   --chip-bg: transparent;

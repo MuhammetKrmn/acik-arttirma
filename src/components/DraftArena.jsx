@@ -26,7 +26,12 @@ const RESULT_DELAY_MS = 3000;
 // Oyun sunucuda bu kadar süre bulunamazsa beklemeyi bırakıp menüye dön (ör. sunucu yeniden başladı)
 const GAME_NOT_FOUND_GIVE_UP_MS = 15000;
 const NOT_FOUND_TEXT = 'Oyun sunucuda bulunamadı. Sunucu yeniden başlamış olabilir.';
-const CANCELLED_TEXT = 'Oyun bir sunucu sorunu yüzünden iptal edildi.';
+// İptal sebebine göre mesaj (backend: game_cancelled { reason }, /live'dan GAME_CANCELLED). İptal edilen oyun puan vermez.
+const CANCELLED_TEXTS = {
+  ABANDONED: 'Üç oyuncu da 2 dakikadan uzun bağlantısız kaldığı için oyun iptal edildi. Puan verilmedi.',
+  SERVER_ERROR: 'Oyun bir sunucu sorunu yüzünden iptal edildi. Puan verilmedi.',
+};
+const CANCELLED_TEXT = 'Oyun iptal edildi, sunucu yeniden başlamış olabilir. Puan verilmedi.';
 
 export default function DraftArena({ session, roomId, onFinished, onAbandoned }) {
   const [state, dispatch] = useReducer(arenaReducer, initialArenaState);
@@ -82,7 +87,7 @@ export default function DraftArena({ session, roomId, onFinished, onAbandoned })
 
     socketService.connect(token, roomId, {
       onRoomEvent: (event) => {
-        if (event.type === 'game_cancelled') onAbandoned(CANCELLED_TEXT);
+        if (event.type === 'game_cancelled') onAbandoned(CANCELLED_TEXTS[event.data?.reason] ?? CANCELLED_TEXT);
         else dispatch({ type: 'event', event, receivedAt: Date.now() });
       },
       onPersonalEvent: (event) => {

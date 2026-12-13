@@ -3,6 +3,7 @@ import { api } from '../api';
 import { socketService } from '../SocketService.js';
 import useCountdown from '../hooks/useCountdown';
 import { avatarForSeat } from '../game/labels';
+import { IconArrowLeft, IconArrowRight, IconCheck } from './ui/icons';
 
 const ROOM_SIZE = 3;
 const COUNTDOWN_S = 30; // sunucudaki lobby.countdown-ms ile aynı (halka animasyonu için)
@@ -24,9 +25,9 @@ function fromRoom(room) {
 function DisconnectNote({ deadlineLocalMs }) {
   const left = useCountdown(deadlineLocalMs);
   return (
-    <p className="text-sm font-bold uppercase tracking-wider text-amber-400">
+    <span className="ui-danger text-xs font-bold">
       Bağlantısı koptu{left !== null ? ` · ${left} sn` : ''}
-    </p>
+    </span>
   );
 }
 
@@ -177,152 +178,166 @@ export default function Lobby({ session, room, onGameStarted, onLeave }) {
     }
   };
 
-  const circleRadius = 40;
-  const circleCircumference = 2 * Math.PI * circleRadius;
   const full = lobby.players.length >= ROOM_SIZE;
   const danger = secondsLeft !== null && secondsLeft <= 3;
   const seats = Array.from({ length: ROOM_SIZE }, (_, i) => lobby.players.find((p) => p.seatNumber === i + 1) ?? null);
+  const counting = full && secondsLeft !== null && !lobby.countdownPaused;
+  const ratio = counting ? secondsLeft / COUNTDOWN_S : 1;
+  const budget = (lobby.startingBudget ?? 1000).toLocaleString('tr-TR');
+
+  let status;
+  if (lobby.countdownPaused) {
+    status = 'Geri sayım durdu: bağlantısı kopan oyuncu bekleniyor. Dönmezse lobiden çıkarılır.';
+  } else if (counting) {
+    status = 'Herkes hazır olunca hemen başlar, olmasa da süre dolunca başlar.';
+  } else {
+    status = `Oda dolunca ${COUNTDOWN_S} saniyelik geri sayım başlar.`;
+  }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-white font-sans overflow-hidden flex flex-col relative select-none p-8 animate-fade-in">
-      <div className="flex justify-between items-center mb-8 border-b border-slate-800 pb-6">
-        <div>
-          <h1 className="text-4xl font-black tracking-tighter text-slate-100 drop-shadow-md">DRAFT LOBİSİ</h1>
-          <p className="text-slate-400 mt-1 font-bold tracking-widest uppercase text-sm">
-            {lobby.conceptName} <span className="text-slate-600 mx-2">|</span> 1000M € bütçe
-          </p>
-        </div>
-        <div className="flex items-center gap-4">
-          {error && (
-            <div className="bg-red-950/80 border border-red-500/50 text-red-300 px-4 py-2 rounded-xl text-xs font-bold shadow-lg">
-              ⚠️ {error}
+    <div className="ui-app min-h-dvh flex flex-col animate-fade-in">
+      <div className="w-full max-w-6xl mx-auto flex-1 flex flex-col gap-4 px-4 sm:px-8 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <header className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={leave}
+              disabled={leaving}
+              aria-label="Lobiden çık"
+              className="ui-chip ui-press w-11 h-11 shrink-0 flex items-center justify-center"
+            >
+              <IconArrowLeft />
+            </button>
+            <div className="flex flex-col min-w-0 leading-tight">
+              <h1 className="ui-display text-3xl sm:text-4xl m-0">Lobi</h1>
+              <span className="ui-muted text-sm truncate">{lobby.conceptName}</span>
             </div>
-          )}
-          {lobby.privateRoom ? (
-            <div className="bg-slate-900 border border-emerald-500/40 px-6 py-3 rounded-2xl shadow-lg flex items-center gap-5">
-              <div className="flex flex-col">
-                <span className="text-slate-400 font-bold uppercase text-xs tracking-wider">Özel oda kodu</span>
-                <span className="select-text text-4xl font-black tracking-widest text-emerald-400">{lobby.roomCode ?? '······'}</span>
-                <span className="text-slate-500 text-[11px] mt-1">Arkadaşlarına bu kodu ilet</span>
+          </div>
+
+          {/* Geri sayım halkası: oda dolunca saniye, değilse oyuncu sayısı */}
+          <div
+            role="timer"
+            aria-label={counting ? `Başlamasına ${secondsLeft} saniye` : `${lobby.players.length} / ${ROOM_SIZE} oyuncu`}
+            className="w-16 h-16 sm:w-20 sm:h-20 shrink-0 rounded-full flex items-center justify-center"
+            style={{
+              background: `conic-gradient(${danger ? 'var(--danger)' : 'var(--accent)'} 0 ${ratio * 100}%, color-mix(in srgb, var(--fg) 15%, transparent) ${ratio * 100}% 100%)`,
+            }}
+          >
+            <div className="w-[52px] h-[52px] sm:w-16 sm:h-16 rounded-full flex flex-col items-center justify-center leading-none" style={{ background: 'var(--bg)' }}>
+              <span className={`ui-display ${lobby.countdownPaused ? 'text-base' : 'text-2xl sm:text-3xl'}`} style={danger ? { color: 'var(--danger)' } : undefined}>
+                {lobby.countdownPaused ? 'Dur' : counting ? secondsLeft : `${lobby.players.length}/${ROOM_SIZE}`}
+              </span>
+              <span className="text-[9px] font-bold uppercase tracking-wider ui-muted">{counting ? 'sn' : lobby.countdownPaused ? 'sayaç' : 'kişi'}</span>
+            </div>
+          </div>
+        </header>
+
+        {error && (
+          <p role="alert" className="ui-panel ui-danger px-4 py-2 text-sm font-bold">
+            {error}
+          </p>
+        )}
+
+        <div className="flex-1 grid grid-cols-1 lg:grid-cols-2 lg:items-start gap-4 lg:gap-8">
+          <section className="flex flex-col gap-4">
+            <div className="flex gap-3">
+              <div className="ui-btn-primary flex-1 px-4 py-2 flex flex-col justify-center" style={{ clipPath: 'none' }}>
+                <span className="text-[11px] font-bold uppercase tracking-wider">{lobby.privateRoom ? 'Özel oda kodu' : 'Oda kodu'}</span>
+                <span className="ui-display select-text text-3xl tracking-[0.15em] leading-tight" style={{ fontStyle: 'normal' }}>
+                  {lobby.roomCode ?? '······'}
+                </span>
               </div>
-              <button
-                type="button"
-                onClick={copyCode}
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black uppercase tracking-widest text-xs transition-colors"
-              >
-                {copied ? 'Kopyalandı ✓' : 'Kopyala'}
+              <button type="button" onClick={copyCode} className="ui-btn-alt ui-press w-28 font-bold text-sm">
+                {copied ? 'Kopyalandı' : 'Kopyala'}
               </button>
             </div>
-          ) : (
-            <div className="bg-slate-900 border border-slate-700 px-6 py-3 rounded-2xl shadow-lg flex items-center gap-4">
-              <span className="text-slate-400 font-bold uppercase text-sm">Oda Kodu:</span>
-              <span className="select-text text-2xl font-black tracking-widest text-indigo-400">{lobby.roomCode ?? '······'}</span>
+            <p className="ui-muted text-sm -mt-1">
+              {lobby.privateRoom ? 'Arkadaşlarına bu kodu ilet · ' : ''}Herkes {budget}M € ile başlar
+            </p>
+
+            <ul className="flex flex-col gap-2 m-0 p-0 list-none" aria-label="Oyuncular">
+              {seats.map((player, i) =>
+                player ? (
+                  <li key={player.userId} className="ui-panel flex items-center gap-3 px-3 py-2 min-h-14">
+                    <span className="ui-accent-bg w-10 h-10 shrink-0 flex items-center justify-center text-2xl" style={{ borderRadius: 'var(--chip-radius)' }} aria-hidden="true">
+                      {avatarForSeat(player.seatNumber)}
+                    </span>
+                    <span className="flex-1 min-w-0 flex flex-col leading-tight">
+                      <span className="font-bold truncate">
+                        {player.username}
+                        {player.userId === session.userId && <span className="ui-muted font-normal text-sm"> (sen)</span>}
+                      </span>
+                      {player.connected === false && <DisconnectNote deadlineLocalMs={player.disconnectLocalMs} />}
+                    </span>
+                    {player.ready ? (
+                      <span className="flex items-center gap-1 text-sm font-bold" style={{ color: 'var(--ok)' }}>
+                        <IconCheck width={16} height={16} />
+                        Hazır
+                      </span>
+                    ) : (
+                      <span className="ui-muted text-sm font-bold">Bekliyor</span>
+                    )}
+                  </li>
+                ) : (
+                  <li key={`empty-${i}`} className="flex items-center gap-3 px-3 py-2 min-h-14 opacity-70" style={{ border: '2px dashed currentColor' }}>
+                    <span className="w-10 h-10 shrink-0" style={{ border: '2px dashed currentColor', borderRadius: 'var(--chip-radius)' }} aria-hidden="true" />
+                    <span className="ui-muted text-sm">Oyuncu bekleniyor…</span>
+                  </li>
+                ),
+              )}
+            </ul>
+
+            <p className="ui-muted text-sm">{status}</p>
+
+            {me && (
+              <button
+                type="button"
+                onClick={toggleReady}
+                disabled={pending}
+                aria-pressed={me.ready}
+                className={`${me.ready ? 'ui-btn-alt' : 'ui-btn-primary'} ui-press ui-display h-16 text-2xl hidden lg:block`}
+              >
+                {me.ready ? 'Hazırlığı iptal et' : 'Hazırım'}
+              </button>
+            )}
+          </section>
+
+          {/* Sohbet: backend gelene kadar sadece oda olayları görünür */}
+          <section className="ui-panel flex flex-col gap-3 p-3 h-60 lg:h-[26rem]" aria-labelledby="chat-title">
+            <h2 id="chat-title" className="ui-display text-base ui-muted m-0" style={{ fontStyle: 'normal' }}>
+              Sohbet
+            </h2>
+            <ol className="flex-1 min-h-0 flex flex-col justify-end gap-1 m-0 p-0 list-none overflow-y-auto" aria-live="polite">
+              {log.map((m) => (
+                <li key={m.id} className="ui-muted text-xs text-center">
+                  {m.text}
+                </li>
+              ))}
+            </ol>
+            <div className="flex gap-2">
+              <label htmlFor="chat-input" className="sr-only">
+                Mesaj yaz
+              </label>
+              <input id="chat-input" disabled placeholder="Sohbet yakında…" className="ui-input flex-1 min-w-0 h-11 px-3 text-sm opacity-60" />
+              <button type="button" disabled aria-label="Gönder" className="ui-btn-primary w-11 h-11 flex items-center justify-center opacity-60" style={{ clipPath: 'none' }}>
+                <IconArrowRight width={18} height={18} />
+              </button>
             </div>
-          )}
+          </section>
+        </div>
+
+        {/* Telefonda Hazırım butonu altta sabit durur */}
+        {me && (
           <button
             type="button"
-            onClick={leave}
-            disabled={leaving}
-            className="px-6 py-3 rounded-2xl bg-slate-900 border border-slate-700 text-slate-300 hover:text-white hover:border-red-500/60 hover:bg-red-950/40 font-black uppercase tracking-widest text-sm transition-colors shadow-lg disabled:opacity-60"
+            onClick={toggleReady}
+            disabled={pending}
+            aria-pressed={me.ready}
+            className={`${me.ready ? 'ui-btn-alt' : 'ui-btn-primary'} ui-press ui-display h-16 text-2xl lg:hidden sticky bottom-[max(0.75rem,env(safe-area-inset-bottom))]`}
           >
-            {leaving ? 'Çıkılıyor...' : 'Lobiden Çık'}
+            {me.ready ? 'Hazırlığı iptal et' : 'Hazırım'}
           </button>
-        </div>
-      </div>
-
-      <div className="flex flex-1 gap-8">
-        <div className="w-1/2 flex flex-col gap-6">
-          {seats.map((player, i) => {
-            if (!player) {
-              return (
-                <div key={`empty-${i}`} className="flex items-center gap-6 p-4 rounded-3xl bg-slate-900/40 border border-dashed border-slate-700">
-                  <div className="w-24 h-24 rounded-full border-4 border-dashed border-slate-700 flex items-center justify-center text-3xl text-slate-600 animate-pulse">?</div>
-                  <p className="text-slate-500 font-bold uppercase tracking-wider text-sm">Oyuncu bekleniyor...</p>
-                </div>
-              );
-            }
-            const isMe = player.userId === session.userId;
-            const ratio = secondsLeft === null ? 1 : secondsLeft / COUNTDOWN_S;
-            const strokeDashoffset = player.ready ? 0 : circleCircumference - ratio * circleCircumference;
-            const isDangerZone = !player.ready && danger && secondsLeft > 0;
-
-            return (
-              <div key={player.userId} className={`flex items-center gap-6 p-4 rounded-3xl transition-all duration-300 ${player.ready ? 'bg-emerald-900/20 border border-emerald-500/30' : 'bg-slate-900 border border-slate-800'}`}>
-                <div className="relative w-24 h-24 flex items-center justify-center shrink-0">
-                  <svg className="absolute inset-0 w-full h-full transform -rotate-90 drop-shadow-xl">
-                    <circle cx="48" cy="48" r={circleRadius} stroke="currentColor" strokeWidth="6" fill="transparent" className="text-slate-800" />
-                    <circle cx="48" cy="48" r={circleRadius} stroke="currentColor" strokeWidth="6" fill="transparent" strokeDasharray={circleCircumference} strokeDashoffset={strokeDashoffset} strokeLinecap="round"
-                      className={`transition-all duration-1000 ease-linear ${player.ready ? 'text-emerald-500' : isDangerZone ? 'text-red-500 animate-[pulse_0.5s_ease-in-out_infinite]' : 'text-indigo-500'}`}
-                    />
-                  </svg>
-                  <span className="text-4xl relative z-10">{avatarForSeat(player.seatNumber)}</span>
-                  {player.ready && (
-                    <div className="absolute -bottom-2 -right-2 bg-emerald-500 rounded-full p-1.5 shadow-lg shadow-emerald-500/50 animate-bounce">
-                      <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="4" d="M5 13l4 4L19 7"></path></svg>
-                    </div>
-                  )}
-                </div>
-                <div className="flex-1">
-                  <div className="flex items-center gap-3 mb-1">
-                    <h2 className="text-2xl font-bold">{player.username}</h2>
-                    {isMe && <span className="bg-indigo-600 text-[10px] uppercase tracking-wider font-bold px-2 py-0.5 rounded-full">Sen</span>}
-                  </div>
-                  {player.connected === false ? (
-                    <DisconnectNote deadlineLocalMs={player.disconnectLocalMs} />
-                  ) : (
-                    <p className={`text-sm font-bold uppercase tracking-wider ${player.ready ? 'text-emerald-400' : 'text-slate-500'}`}>
-                      {player.ready ? 'Hazır Bekliyor' : 'Hazırlanıyor...'}
-                    </p>
-                  )}
-                </div>
-                {isMe && (
-                  <button
-                    onClick={toggleReady}
-                    disabled={pending}
-                    className={`px-8 py-4 rounded-2xl font-black tracking-widest uppercase transition-all shadow-lg hover:scale-105 active:scale-95 disabled:opacity-60 ${player.ready ? 'bg-slate-700 text-white hover:bg-slate-600' : 'bg-indigo-600 text-white hover:bg-indigo-500 shadow-indigo-500/30'}`}
-                  >
-                    {player.ready ? 'İptal' : 'Hazırım'}
-                  </button>
-                )}
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="w-1/2 flex flex-col gap-6">
-          <div className={`p-8 rounded-3xl border text-center transition-colors duration-500 ${danger ? 'bg-red-950/30 border-red-500/50' : lobby.countdownPaused ? 'bg-amber-950/20 border-amber-500/40' : 'bg-slate-900 border-slate-800'}`}>
-            {lobby.countdownPaused ? (
-              <>
-                <p className="text-amber-400 font-bold tracking-widest uppercase text-sm mb-2">Geri Sayım Durdu</p>
-                <div className="text-7xl font-black text-amber-400">{lobby.players.length}/{ROOM_SIZE}</div>
-                <p className="text-slate-500 text-xs mt-4">Bağlantısı kopan oyuncu bekleniyor. Dönerse sayaç kaldığı yerden devam eder, dönmezse lobiden çıkarılır.</p>
-              </>
-            ) : full && secondsLeft !== null ? (
-              <>
-                <p className="text-slate-400 font-bold tracking-widest uppercase text-sm mb-2">Başlamasına Son</p>
-                <div className={`text-7xl font-black ${danger ? 'text-red-500' : 'text-white'}`}>{secondsLeft}</div>
-                <p className="text-slate-500 text-xs mt-4">Herkes hazır olunca hemen başlar. Kimse hazır demese de süre dolunca otomatik başlar.</p>
-              </>
-            ) : (
-              <>
-                <p className="text-slate-400 font-bold tracking-widest uppercase text-sm mb-2">Oyuncular Bekleniyor</p>
-                <div className="text-7xl font-black text-white">{lobby.players.length}/{ROOM_SIZE}</div>
-                <p className="text-slate-500 text-xs mt-4">Oda dolunca {COUNTDOWN_S} saniyelik geri sayım başlar.</p>
-              </>
-            )}
-          </div>
-          <div className="flex-1 bg-slate-900 border border-slate-800 rounded-3xl p-6 flex flex-col relative overflow-hidden">
-            <div className="absolute inset-0 opacity-10 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-indigo-500 via-transparent to-transparent pointer-events-none"></div>
-            <h3 className="font-bold text-slate-300 uppercase tracking-widest text-sm mb-4 border-b border-slate-800 pb-2 z-10">Oda Olayları</h3>
-            <div className="flex-1 flex flex-col gap-3 overflow-y-auto z-10">
-              {log.map((m) => (
-                <div key={m.id} className="bg-slate-800/80 w-fit px-4 py-2 rounded-2xl rounded-tl-sm text-sm border border-slate-700">
-                  <span className="font-bold text-emerald-400 mr-2">Sistem:</span>{m.text}
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
+        )}
       </div>
     </div>
   );
