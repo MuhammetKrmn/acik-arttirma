@@ -62,4 +62,11 @@ public final class AuctionPayloads {
 
     public record Tier3Assigned(List<Tier3Entry> entries, Map<Long, Integer> budgets) {
     }
+
+    /**
+     * Oyun iptal edildi. reason: SERVER_ERROR (oyun akışında sunucu hatası),
+     * ABANDONED (üç oyuncu da uzun süre bağlantısız kaldı).
+     */
+    public record GameCancelled(String reason) {
+    }
 }

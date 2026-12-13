@@ -22,6 +22,7 @@ import com.acikarttirma.repository.RoomPlayerRepository;
 import com.acikarttirma.repository.RoomRepository;
 import com.acikarttirma.repository.SquadPlayerRepository;
 import com.acikarttirma.repository.UserSquadRepository;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -96,6 +97,17 @@ public class AuctionPersistence {
                     footballer.getPhotoUrl(), card.getClub(), card.getPosition(), card.getStartingPrice()));
         }
         return new GameSnapshot(roomId, players, items);
+    }
+
+    /** Oyunu iptal edilmiş olarak işaretler. Bitmiş oyuna dokunmaz. */
+    @Transactional
+    public void markCancelled(Long roomId) {
+        roomRepository.findById(roomId).ifPresent(room -> {
+            if (room.getStatus() != RoomStatus.FINISHED) {
+                room.setStatus(RoomStatus.CANCELLED);
+                room.setFinishedAt(Instant.now());
+            }
+        });
     }
 
     @Transactional
