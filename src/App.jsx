@@ -164,7 +164,7 @@ export default function App() {
   }
   if (screen === 'arena' && room) {
     return (
-      <DraftArena session={session} roomId={room.roomId} onFinished={handleFinished} onAbandoned={abandonGame} />
+      <DraftArena session={session} room={room} onFinished={handleFinished} onAbandoned={abandonGame} />
     );
   }
   if (screen === 'result' && result) {
