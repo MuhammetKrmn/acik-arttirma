@@ -2,10 +2,8 @@ package com.acikarttirma.config;
 
 import com.acikarttirma.service.AuctionOrchestrator;
 import com.acikarttirma.service.LobbyService;
+import com.acikarttirma.service.PresenceRegistry;
 import java.security.Principal;
-import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
@@ -17,7 +15,8 @@ import org.springframework.web.socket.messaging.SessionDisconnectEvent;
 /**
  * WebSocket bağlantılarını izler. Bir kullanıcının birden çok sekmesi olabilir: kullanıcı ancak
  * son bağlantısı kapanınca "koptu" sayılır, ilk bağlantısı açılınca "geri geldi" sayılır.
- * Hem yürüyen oyuna (AuctionOrchestrator) hem de beklediği lobiye (LobbyService) haber verir.
+ * Kimin bağlı olduğu PresenceRegistry'de tutulur. Hem yürüyen oyuna (AuctionOrchestrator) hem de
+ * beklediği lobiye (LobbyService) haber verir.
  */
 @Component
 public class StompPresenceListener {
@@ -26,12 +25,13 @@ public class StompPresenceListener {
 
     private final AuctionOrchestrator orchestrator;
     private final LobbyService lobbyService;
-    /** userId -> açık WebSocket oturumları */
-    private final Map<Long, Set<String>> sessionsByUser = new ConcurrentHashMap<>();
+    private final PresenceRegistry presence;
 
-    public StompPresenceListener(AuctionOrchestrator orchestrator, LobbyService lobbyService) {
+    public StompPresenceListener(AuctionOrchestrator orchestrator, LobbyService lobbyService,
+                                 PresenceRegistry presence) {
         this.orchestrator = orchestrator;
         this.lobbyService = lobbyService;
+        this.presence = presence;
     }
 
     @EventListener
@@ -41,7 +41,7 @@ public class StompPresenceListener {
             return;
         }
         String sessionId = StompHeaderAccessor.wrap(event.getMessage()).getSessionId();
-        sessionsByUser.computeIfAbsent(userId, id -> ConcurrentHashMap.newKeySet()).add(sessionId);
+        presence.add(userId, sessionId);
         try {
             orchestrator.onPlayerConnected(userId);
         } catch (RuntimeException e) {
@@ -60,16 +60,7 @@ public class StompPresenceListener {
         if (userId == null) {
             return;
         }
-        boolean[] lastOne = {false};
-        sessionsByUser.computeIfPresent(userId, (id, sessions) -> {
-            sessions.remove(event.getSessionId());
-            if (sessions.isEmpty()) {
-                lastOne[0] = true;
-                return null;
-            }
-            return sessions;
-        });
-        if (lastOne[0]) {
+        if (presence.remove(userId, event.getSessionId())) {
             try {
                 orchestrator.onPlayerDisconnected(userId);
             } catch (RuntimeException e) {

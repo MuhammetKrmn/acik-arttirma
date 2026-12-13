@@ -201,10 +201,12 @@ Her olay şu zarfla gelir: `{ "type": "...", "data": { ... } }`.
 | --- | --- |
 | `lobby.countdown-ms` | 30000 (oda dolduktan sonra oyunun kendiliğinden başlaması) |
 | `lobby.disconnect-grace-ms` | 30000 (lobide bağlantısı kopan oyuncu bu sürede dönmezse lobiden çıkarılır) |
+| `lobby.connect-grace-ms` | 30000 (odaya katılıp WebSocket'e hiç bağlanmayan oyuncu bu sürede bağlanmazsa lobiden çıkarılır. 0 = kapalı) |
 | `auction.first-delay-ms` | 5000 (oyun başlayınca ilk ihaleye kadar) |
 | `auction.next-delay-ms` | 3000 (ihaleler arası) |
 | `auction.bid-timeout-ms` | 10000 (son tekliften sonra kapanış) |
 | `auction.abandon-ms` | 120000 (üç oyuncu da bağlantısız kalırsa oyunun iptal edilmesine kadar. Bu sürede yeni ihale açılmaz) |
+| `app.cleanup.idle-guest-days` | 7 (sunucu açılışında bu kadar günden eski, hiç oynamamış misafir hesapları silinir) |
 
 ## 8. Tier 3 ve U19 kuralı
 
@@ -227,7 +229,9 @@ Kurallar:
 - Başlayınca herkese `game_started` gider. Frontend bu olayla arenaya geçer.
 - **Lobiden çık** (`POST /leave`): oda `SETUP` ise `LOBBY`'ye döner, sayaç iptal olur, herkesin "hazır" işareti silinir. Oda boşalırsa silinir. Frontend önce `leave`'i çağırır, sonra ana menüye döner (kayıtlı oda silinir).
 - **Bağlantı koparsa** (oyuncunun son WebSocket bağlantısı kapanırsa): o oyuncu `connected: false` ve `disconnectDeadlineMs` ile gelir. Oda doluysa sayaç durur (`countdownPaused: true`, `countdownDeadlineMs: null`). 30 sn içinde dönerse sayaç kaldığı yerden (en az 3 sn) devam eder. Dönmezse lobiden çıkarılır (`lobby_updated`). Kopan biri varken herkes hazır olsa da oyun başlamaz.
-- **Sunucu yeniden başlayınca** (Render uyuyup uyanınca, deploy) bekleyen bütün odalar silinir. Kayıtlı oda için `GET /lobby` 404 dönerse ana menüye dönülür.
+- **Odaya katılıp WebSocket'e bağlanmayan oyuncu** (katıldı ama sayfayı kapattı): katılır katılmaz `connected: false` ve `disconnectDeadlineMs` ile görünür, sayaç durur. 30 sn (`lobby.connect-grace-ms`) içinde bağlanırsa normale döner, bağlanmazsa lobiden çıkarılır. Normal akışta frontend katıldıktan hemen sonra bağlandığı için bu bir an görünüp kaybolabilir.
+- **Oyun başlatılamazsa** (ör. "hazır" ile tam aynı anda biri çıktı, sunucu hatası): lobi takılı kalmaz. Herkesin "hazır" işareti silinir, oda hâlâ doluysa sayaç baştan başlar, `lobby_updated` gider.
+- **Sunucu yeniden başlayınca** (Render uyuyup uyanınca, deploy) bekleyen bütün odalar silinir. Kayıtlı oda için `GET /lobby` 404 dönerse ana menüye dönülür. Hiç oyun oynamamış, 7 günden eski misafir hesapları da silinir (bu misafir tekrar girdiğinde `GET /api/guests/me` 401 döner, yeni misafir açılır).
 
 Olay: `lobby_updated` (`/topic/rooms/{roomId}`), lobi her değiştiğinde (biri katıldı, çıktı, hazır oldu, iptal etti, bağlantısı koptu veya döndü). `data` bir `LobbyView`:
 ```json

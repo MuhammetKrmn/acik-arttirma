@@ -62,7 +62,7 @@ cd backend
 ./mvnw clean test
 ```
 
-113 test geçmelidir. Kural motoru testleri Docker gerektirmez. Entegrasyon testleri için Docker'daki PostgreSQL açık olmalıdır.
+118 test geçmelidir. Kural motoru testleri Docker gerektirmez. Entegrasyon testleri için Docker'daki PostgreSQL açık olmalıdır.
 
 ## API ve olay sözleşmesi
 
@@ -84,6 +84,10 @@ Kısa akış: `POST /api/guests` → `POST /api/rooms/quick-join` veya `POST /ap
 | `auction.next-delay-ms` | 3000 |
 | `auction.bid-timeout-ms` | 10000 |
 | `auction.abandon-ms` | 120000 |
+| `lobby.connect-grace-ms` | 30000 |
+| `app.cleanup.idle-guest-days` | 7 |
+
+Swagger'dan elle lobi denerken WebSocket'e bağlanmadığın için oyuncular 30 sn sonra lobiden çıkarılır. Bunu kapatmak için: `./mvnw spring-boot:run "-Dspring-boot.run.profiles=dev" "-Dspring-boot.run.arguments=--lobby.connect-grace-ms=0"`.
 
 ## Git kuralları
 
