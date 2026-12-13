@@ -84,12 +84,17 @@ Mevkiler: `GK, LB, CB, RB, CDM, CM, CAM, LW, ST, RW` (CB_1 ve CB_2 ikisi de CB m
   },
   "players": [
     { "roomPlayerId": 11, "userId": 3, "seatNumber": 1, "username": "Kursat",
-      "budget": 940, "connected": true, "filledSlots": ["GK", "ST"] }
+      "budget": 940, "connected": true, "filledSlots": ["GK", "ST"],
+      "squad": [
+        { "slot": "GK", "card": { "cardId": 40, "playerName": "...", "nationality": "...", "photoUrl": "...",
+                                  "club": "...", "position": "GK", "startingPrice": 30 },
+          "paidPrice": 35, "acquisitionType": "AUCTION" }
+      ] }
   ],
   "result": null
 }
 ```
-`current` ihale yokken (iki ihale arası) `null` olabilir. `result` oyun sürerken `null`, oyun bitince `GameResultView`. Biten oyun bellekten silinse de (10 dk sonra) `/live` çalışır: `finished: true`, `current: null` ve `result` dolu döner.
+`current` ihale yokken (iki ihale arası) `null` olabilir. `squad`: oyuncunun şimdiye kadar aldığı kartlar (sayfayı yenileyen istemci "Kadrolar" panelini buradan doldurur). Reyting yoktur. `acquisitionType`: `AUCTION`, `TIER3_AUTO`, `U19_PENALTY`. Bellekten silinmiş bitmiş oyunda `card.cardId` `null`, `card.startingPrice` 0 olur. `filledSlots` geriye uyumluluk için duruyor. `result` oyun sürerken `null`, oyun bitince `GameResultView`. Biten oyun bellekten silinse de (10 dk sonra) `/live` çalışır: `finished: true`, `current: null` ve `result` dolu döner.
 
 ### Hata biçimi
 

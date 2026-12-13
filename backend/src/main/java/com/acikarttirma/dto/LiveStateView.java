@@ -1,5 +1,6 @@
 package com.acikarttirma.dto;
 
+import com.acikarttirma.model.enums.AcquisitionType;
 import com.acikarttirma.model.enums.Slot;
 import com.acikarttirma.model.enums.Tier;
 import java.util.List;
@@ -8,6 +9,8 @@ import java.util.List;
  * Canlı oyunun anlık görüntüsü: geç bağlanan veya kopan istemci kendini buradan senkronlar.
  * result: oyun bitince sonuç (GameResultView), oyun sürerken null.
  * Biten oyun bellekten silinse de (10 dk sonra) bu görünüm DB'den kurulur: finished true, current null.
+ * players[].squad: oyuncunun şimdiye kadar aldığı kartlar (sayfayı yenileyen istemci "Kadrolar" panelini
+ * doldurabilsin). Reyting yok, oyun bitene kadar gizli. filledSlots geriye uyumluluk için duruyor.
  */
 public record LiveStateView(
         boolean finished,
@@ -22,6 +25,11 @@ public record LiveStateView(
     }
 
     public record PlayerBudget(Long roomPlayerId, Long userId, int seatNumber, String username,
-                               int budget, boolean connected, List<Slot> filledSlots) {
+                               int budget, boolean connected, List<Slot> filledSlots, List<SquadSlot> squad) {
+    }
+
+    /** Kadrodaki bir slot: hangi kart, kaça, nasıl alındı (AUCTION, TIER3_AUTO, U19_PENALTY). */
+    public record SquadSlot(Slot slot, AuctionPayloads.CardInfo card, int paidPrice,
+                            AcquisitionType acquisitionType) {
     }
 }

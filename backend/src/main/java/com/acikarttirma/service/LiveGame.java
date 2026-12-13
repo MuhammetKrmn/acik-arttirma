@@ -1,6 +1,7 @@
 package com.acikarttirma.service;
 
 import com.acikarttirma.dto.GameResultView;
+import com.acikarttirma.dto.LiveStateView;
 import com.acikarttirma.engine.Auction;
 import com.acikarttirma.engine.OpenerRotation;
 import com.acikarttirma.engine.PlayerState;
@@ -41,6 +42,8 @@ final class LiveGame {
     boolean stopped = false;
     /** Oyun bitince sonuç (GET /live'da da döner). */
     GameResultView result;
+    /** roomPlayerId -> alınan kartlar, slot sırasıyla eklenir (GET /live'daki squad). */
+    final Map<Long, List<LiveStateView.SquadSlot>> squads = new HashMap<>();
     /** Üç oyuncu da kopuksa yeni ihale açılmaz, biri dönene kadar oyun bekler. */
     boolean waitingForPlayers = false;
     /** Üç oyuncu da kopuk kalınca oyunu iptal edecek sayaç. */
