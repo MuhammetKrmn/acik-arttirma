@@ -14,9 +14,23 @@ function createMessage(err) {
       return 'Bu konseptin kart havuzu eksik. Başka bir konsept seç.';
     case 'NO_PLAYABLE_CONCEPT':
       return 'Şu an oynanabilir konsept yok.';
+    case 'RATE_LIMITED':
+      return 'Çok sık oda kurdun. Bir dakika bekleyip tekrar dene.';
     default:
       return err.message;
   }
+}
+
+// Oda kodu: 6 karakter, büyük harf ve rakam (backend'de 0, O, 1, I kullanılmıyor).
+const CODE_LENGTH = 6;
+
+// Boşlukları ve harf/rakam dışını at, büyük harfe çevir. toLocaleUpperCase('tr') DEĞİL:
+// Türkçe büyütmede "i" "İ" olur, kod eşleşmez.
+function normalizeCode(value) {
+  return value
+    .replace(/[^a-z0-9]/gi, '')
+    .toUpperCase()
+    .slice(0, CODE_LENGTH);
 }
 
 function joinMessage(err) {
@@ -27,6 +41,8 @@ function joinMessage(err) {
       return 'Oda dolu.';
     case 'ROOM_NOT_IN_LOBBY':
       return 'Bu odada oyun başlamış, katılamazsın.';
+    case 'RATE_LIMITED':
+      return 'Çok fazla deneme yaptın. Bir dakika bekleyip tekrar dene.';
     default:
       return err.message;
   }
@@ -111,11 +127,11 @@ export default function RoomCard({ session, expanded, onOpen, onClose, onJoined,
   };
 
   const join = async () => {
-    if (busy || code.length === 0) return;
+    if (busy || code.length !== CODE_LENGTH) return;
     setBusy(true);
     setError(null);
     try {
-      const room = await api.joinRoom(session.playerToken, Number(code));
+      const room = await api.joinByCode(session.playerToken, code);
       onJoined(room);
     } catch (err) {
       if (isAuthError(err)) {
@@ -248,21 +264,20 @@ export default function RoomCard({ session, expanded, onOpen, onClose, onJoined,
               <span className="text-lg font-black uppercase tracking-widest text-white/80">Oda Kodu</span>
 
               <div className="flex items-center gap-3 w-72 px-5 py-4 rounded-2xl bg-slate-900/70 border border-white/30 focus-within:border-white/70 transition-colors">
-                <span className="text-2xl font-black text-white/50">#</span>
                 <input
                   ref={codeRef}
                   type="text"
                   value={code}
                   onChange={(e) => {
                     setError(null);
-                    setCode(e.target.value.replace(/\D/g, ''));
+                    setCode(normalizeCode(e.target.value));
                   }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') join();
                   }}
-                  inputMode="numeric"
-                  maxLength={9}
-                  placeholder="12"
+                  autoCapitalize="characters"
+                  maxLength={CODE_LENGTH}
+                  placeholder="K7M2QX"
                   autoComplete="off"
                   spellCheck={false}
                   className="select-text w-full bg-transparent outline-none text-2xl font-black tracking-[0.3em] text-white placeholder:text-white/20"
@@ -273,7 +288,7 @@ export default function RoomCard({ session, expanded, onOpen, onClose, onJoined,
             <button
               type="button"
               onClick={join}
-              disabled={busy || code.length === 0}
+              disabled={busy || code.length !== CODE_LENGTH}
               className={`${bigBtn} w-64 disabled:opacity-40 disabled:hover:scale-100`}
             >
               {busy ? 'Katılınıyor...' : 'Katıl'}

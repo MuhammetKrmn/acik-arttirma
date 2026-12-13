@@ -10,6 +10,7 @@ const COUNTDOWN_S = 30; // sunucudaki lobby.countdown-ms ile aynı (halka animas
 function fromRoom(room) {
   return {
     roomId: room.roomId,
+    roomCode: room.roomCode ?? null,
     status: room.status,
     conceptName: room.conceptName,
     privateRoom: room.privateRoom ?? false,
@@ -33,6 +34,10 @@ function DisconnectNote({ deadlineLocalMs }) {
 // Oyunu sunucu başlatır: herkes hazır olunca ya da sayaç bitince game_started gelir.
 export default function Lobby({ session, room, onGameStarted, onLeave }) {
   const roomId = room.roomId;
+  const onLeaveRef = useRef(onLeave);
+  useEffect(() => {
+    onLeaveRef.current = onLeave;
+  });
   const [lobby, setLobby] = useState(() => fromRoom(room));
   const [deadlineLocal, setDeadlineLocal] = useState(null);
   const [log, setLog] = useState([{ id: 'hello', text: 'Lobiye bağlandın. Oyuncular bekleniyor.' }]);
@@ -108,7 +113,11 @@ export default function Lobby({ session, room, onGameStarted, onLeave }) {
         if (event.type === 'lobby_updated') applyLobby(event.data, Date.now());
         else if (event.type === 'game_started') startGame();
       },
-      onError: (e) => setError(e.message),
+      onError: (e) => {
+        // Sunucu bağlantıyı reddetti (ör. artık bu odada değilsin): lobide beklemenin anlamı yok.
+        if (e.fatal) onLeaveRef.current();
+        else setError(e.message);
+      },
       onConnected: refresh,
     });
 
@@ -159,7 +168,8 @@ export default function Lobby({ session, room, onGameStarted, onLeave }) {
 
   const copyCode = async () => {
     try {
-      await navigator.clipboard.writeText(String(roomId));
+      if (!lobby.roomCode) return;
+      await navigator.clipboard.writeText(lobby.roomCode);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
@@ -192,7 +202,7 @@ export default function Lobby({ session, room, onGameStarted, onLeave }) {
             <div className="bg-slate-900 border border-emerald-500/40 px-6 py-3 rounded-2xl shadow-lg flex items-center gap-5">
               <div className="flex flex-col">
                 <span className="text-slate-400 font-bold uppercase text-xs tracking-wider">Özel oda kodu</span>
-                <span className="select-text text-4xl font-black tracking-widest text-emerald-400">#{roomId}</span>
+                <span className="select-text text-4xl font-black tracking-widest text-emerald-400">{lobby.roomCode ?? '······'}</span>
                 <span className="text-slate-500 text-[11px] mt-1">Arkadaşlarına bu kodu ilet</span>
               </div>
               <button
@@ -206,7 +216,7 @@ export default function Lobby({ session, room, onGameStarted, onLeave }) {
           ) : (
             <div className="bg-slate-900 border border-slate-700 px-6 py-3 rounded-2xl shadow-lg flex items-center gap-4">
               <span className="text-slate-400 font-bold uppercase text-sm">Oda Kodu:</span>
-              <span className="text-2xl font-black tracking-widest text-indigo-400">#{roomId}</span>
+              <span className="select-text text-2xl font-black tracking-widest text-indigo-400">{lobby.roomCode ?? '······'}</span>
             </div>
           )}
           <button
