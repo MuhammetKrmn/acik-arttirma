@@ -2,6 +2,7 @@ package com.acikarttirma.service;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -15,6 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
  *   hızlı eşleşme yeni gelenleri onlara sokardı.
  * - Oyun ortasında kalan odalar CANCELLED yapılır (silinmez). Oyun kurtarılamaz, puan vermez.
  *   İstemci /live'dan 409 GAME_CANCELLED alır.
+ * - Hiç oyun oynamamış eski misafir hesapları silinir (app.cleanup.idle-guest-days, varsayılan 7 gün).
+ *   Rate limit olsa da zamanla binlerce boş misafir birikir. Oynamış misafirler (geçmişi, puanı olan) kalır.
+ *   Render ücretsiz sunucu sık uyuyup uyandığı için bu temizlik pratikte her gün çalışır.
  */
 @Component
 public class StaleRoomCleaner {
@@ -24,10 +28,13 @@ public class StaleRoomCleaner {
     private static final String WAITING_PLAYERS =
             "SELECT room_player_id FROM room_players WHERE room_id IN (" + WAITING_ROOMS + ")";
     private static final String UNFINISHED_GAMES = "status IN ('AUCTION_ACTIVE', 'AUCTION_CLOSED', 'TIER3_ASSIGN')";
-    private final JdbcTemplate jdbc;
 
-    public StaleRoomCleaner(JdbcTemplate jdbc) {
+    private final JdbcTemplate jdbc;
+    private final int idleGuestDays;
+
+    public StaleRoomCleaner(JdbcTemplate jdbc, @Value("${app.cleanup.idle-guest-days:7}") int idleGuestDays) {
         this.jdbc = jdbc;
+        this.idleGuestDays = idleGuestDays;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -40,6 +47,22 @@ public class StaleRoomCleaner {
         if (cancelled > 0) {
             log.info("Açılış temizliği: yarım kalan {} oyun iptal edildi", cancelled);
         }
+        int guests = removeIdleGuests(idleGuestDays);
+        if (guests > 0) {
+            log.info("Açılış temizliği: hiç oynamamış {} eski misafir silindi", guests);
+        }
+    }
+
+    /**
+     * olderThanDays günden eski, hiçbir odada kaydı olmayan (hiç oynamamış, şu an lobide de olmayan)
+     * misafir hesaplarını siler. Kayıtlı (e-postalı) hesaplara dokunmaz. Silinen sayısını döner.
+     * Bekleyen odalar önce silindiği için açılışta lobide kalmış misafirler de "odasız" sayılır.
+     */
+    @Transactional
+    public int removeIdleGuests(int olderThanDays) {
+        return jdbc.update("DELETE FROM users u WHERE u.is_guest = TRUE"
+                + " AND u.created_at < NOW() - make_interval(days => ?)"
+                + " AND NOT EXISTS (SELECT 1 FROM room_players rp WHERE rp.user_id = u.user_id)", olderThanDays);
     }
 
     /** Oyun ortasında kalan odaları CANCELLED yapar, iptal edilen oda sayısını döner. */

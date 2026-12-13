@@ -28,6 +28,9 @@ import org.springframework.stereotype.Service;
  * Lobi: hızlı eşleşme, "hazırım", lobiden çıkış, bağlantısı kopan oyuncu ve oyunu kendiliğinden başlatan sayaç.
  * Oda dolunca (SETUP) sayaç başlar. Üç oyuncu da hazır olunca ya da sayaç bitince oyunu sunucu başlatır.
  * Bağlantısı kopan oyuncu disconnect-grace-ms içinde dönmezse lobiden çıkarılır; o sürede sayaç durur.
+ * Odaya katılıp WebSocket'e hiç bağlanmayan ("hayalet") oyuncu da bağlantısız sayılır: connect-grace-ms
+ * içinde bağlanmazsa lobiden çıkarılır (0 = kapalı, testlerde kapalıdır).
+ * Oyun başlatılamazsa (ör. biri tam o anda çıktı) lobi takılı kalmaz: hazır işaretleri silinir, sayaç yeniden başlar.
  * Lobi durumu bellekte tutulur, her değişiklik /topic/rooms/{roomId} üzerinden lobby_updated olarak yayınlanır.
  */
 @Service
@@ -46,6 +49,8 @@ public class LobbyService {
     private final ScheduledExecutorService scheduler;
     private final long countdownMs;
     private final long disconnectGraceMs;
+    private final long connectGraceMs;
+    private final PresenceRegistry presence;
 
     private final Map<Long, LobbyState> lobbies = new ConcurrentHashMap<>();
     /** Hızlı eşleşme tek tek yapılır: iki kişi aynı anda gelirse ikisi de aynı odaya düşer. */
@@ -63,6 +68,8 @@ public class LobbyService {
         /** Her yeni ya da iptal edilen sayaçta artar: eski bir sayaç tetiklenirse tanınır ve yok sayılır. */
         int countdownGen;
         boolean started;
+        /** Oyun başlayınca lobi kaydını bellekten silecek görev (başlatma başarısız olursa iptal edilir). */
+        ScheduledFuture<?> cleanup;
     }
 
     public LobbyService(RoomService roomService,
@@ -71,7 +78,9 @@ public class LobbyService {
                         AuctionEventPublisher publisher,
                         @Qualifier("auctionScheduler") ScheduledExecutorService scheduler,
                         @Value("${lobby.countdown-ms:30000}") long countdownMs,
-                        @Value("${lobby.disconnect-grace-ms:30000}") long disconnectGraceMs) {
+                        @Value("${lobby.disconnect-grace-ms:30000}") long disconnectGraceMs,
+                        @Value("${lobby.connect-grace-ms:30000}") long connectGraceMs,
+                        PresenceRegistry presence) {
         this.roomService = roomService;
         this.guestService = guestService;
         this.orchestrator = orchestrator;
@@ -79,6 +88,8 @@ public class LobbyService {
         this.scheduler = scheduler;
         this.countdownMs = countdownMs;
         this.disconnectGraceMs = disconnectGraceMs;
+        this.connectGraceMs = connectGraceMs;
+        this.presence = presence;
     }
 
     // ------------------------------------------------------------------ dışarıya açık işlemler
@@ -145,6 +156,7 @@ public class LobbyService {
             if (state.started) {
                 return;
             }
+            markNotConnectedPlayers(room, state);
             if (room.status() == RoomStatus.SETUP && state.deadlineMs == null && state.pausedRemainingMs == null) {
                 if (state.offlineUntil.isEmpty()) {
                     startCountdown(room.roomId(), state, countdownMs);
@@ -410,7 +422,7 @@ public class LobbyService {
         }
         state.removalTimers.values().forEach(t -> t.cancel(false));
         state.removalTimers.clear();
-        scheduler.schedule(() -> lobbies.remove(roomId), CLEANUP_DELAY_MS, TimeUnit.MILLISECONDS);
+        state.cleanup = scheduler.schedule(() -> lobbies.remove(roomId), CLEANUP_DELAY_MS, TimeUnit.MILLISECONDS);
         return true;
     }
 
@@ -420,7 +432,70 @@ public class LobbyService {
             Long starterUserId = room.players().get(0).userId();
             orchestrator.startGameFor(room.roomId(), starterUserId);
         } catch (RuntimeException e) {
-            log.warn("Oyun lobiden başlatılamadı, oda={}: {}", room.roomId(), e.getMessage());
+            log.warn("Oyun lobiden başlatılamadı, lobi geri açılıyor, oda={}: {}", room.roomId(), e.getMessage());
+            onStartFailed(room.roomId());
+        }
+    }
+
+    /**
+     * Oyun başlatılamadı (ör. "hazır" ile tam aynı anda biri çıktı ya da DB hatası). Lobi "başladı" olarak
+     * takılı kalmasın: işaret kalkar, hazır işaretleri silinir, oda hâlâ doluysa sayaç baştan başlar,
+     * herkese lobby_updated gider. Oyun aslında başladıysa (ör. dev /start) hiçbir şey yapılmaz.
+     */
+    private void onStartFailed(Long roomId) {
+        RoomView room;
+        try {
+            room = roomService.getRoom(roomId);
+        } catch (ApiException e) {
+            lobbies.remove(roomId); // oda bu arada silinmiş
+            return;
+        }
+        if (room.status() != RoomStatus.LOBBY && room.status() != RoomStatus.SETUP) {
+            return;
+        }
+        LobbyView view;
+        synchronized (this) {
+            LobbyState state = lobbies.computeIfAbsent(roomId, id -> new LobbyState());
+            state.started = false;
+            if (state.cleanup != null) {
+                state.cleanup.cancel(false);
+                state.cleanup = null;
+            }
+            state.readyUserIds.clear();
+            stopCountdown(state);
+            // markStarted bekleme sayaçlarını iptal etmişti: bağlantısız işaretleri baştan kurulur.
+            state.offlineUntil.clear();
+            markNotConnectedPlayers(room, state);
+            if (room.status() == RoomStatus.SETUP) {
+                if (state.offlineUntil.isEmpty()) {
+                    startCountdown(roomId, state, countdownMs);
+                } else {
+                    state.pausedRemainingMs = countdownMs;
+                }
+            }
+            view = toView(room, state);
+        }
+        publisher.toRoom(roomId, AuctionEvent.of(AuctionEvent.LOBBY_UPDATED, view));
+    }
+
+    /**
+     * Kilit tutulurken çağrılır. Odadaki oyunculardan WebSocket'e bağlı olmayanları bağlantısız işaretler:
+     * connect-grace-ms içinde bağlanmazlarsa lobiden çıkarılırlar, o sürede sayaç durur.
+     * Böylece odaya katılıp sayfayı kapatan "hayalet" oyuncu koltuğu sonsuza kadar tutamaz.
+     */
+    private void markNotConnectedPlayers(RoomView room, LobbyState state) {
+        if (connectGraceMs <= 0) {
+            return;
+        }
+        for (RoomView.PlayerView p : room.players()) {
+            Long userId = p.userId();
+            if (presence.isOnline(userId) || state.offlineUntil.containsKey(userId)) {
+                continue;
+            }
+            state.offlineUntil.put(userId, System.currentTimeMillis() + connectGraceMs);
+            state.removalTimers.put(userId, scheduler.schedule(
+                    () -> onGraceEnd(room.roomId(), userId), connectGraceMs, TimeUnit.MILLISECONDS));
+            pauseCountdown(state);
         }
     }
 
