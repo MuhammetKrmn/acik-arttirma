@@ -3,6 +3,11 @@ import { api } from '../api';
 import Sheet from './ui/Sheet';
 import { buildCatalog } from '../game/conceptTypes';
 
+// Listeden rastgele bir eleman (sadece butona basınca çağrılır, çizim sırasında değil)
+function pickRandom(list) {
+  return list[Math.floor(Math.random() * list.length)];
+}
+
 // Zorluk: backend desteği gelene kadar sadece Orta seçilebilir (bkz. son kararlar, madde 6).
 const LEVELS = [
   { id: 'EASY', name: 'Kolay', money: '1.200M €', ready: false },
@@ -79,7 +84,7 @@ export default function RoomCard({ session, mode, onClose, onJoined, onLogout })
   const conceptIdToSend = () => {
     if (!type) return null;
     if (picked) return picked.conceptId;
-    return playable[Math.floor(Math.random() * playable.length)].conceptId;
+    return pickRandom(playable).conceptId;
   };
 
   // Oda Kur açılınca konseptleri çek (setState sadece cevap gelince, effect içinde senkron değil)
