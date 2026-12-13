@@ -1,5 +1,6 @@
 package com.acikarttirma.service;
 
+import com.acikarttirma.dto.GameResultView;
 import com.acikarttirma.engine.Auction;
 import com.acikarttirma.engine.OpenerRotation;
 import com.acikarttirma.engine.PlayerState;
@@ -38,7 +39,14 @@ final class LiveGame {
     ScheduledFuture<?> timer;
     boolean finished = false;
     boolean stopped = false;
-
+    /** Oyun bitince sonuç (GET /live'da da döner). */
+    GameResultView result;
+    /** Üç oyuncu da kopuksa yeni ihale açılmaz, biri dönene kadar oyun bekler. */
+    boolean waitingForPlayers = false;
+    /** Üç oyuncu da kopuk kalınca oyunu iptal edecek sayaç. */
+    ScheduledFuture<?> abandonTimer;
+    /** Eski terk sayaçlarının geç tetiklenmesini engellemek için her başlatma/iptalde artar. */
+    long abandonVersion = 0;
     LiveGame(GameSnapshot snapshot) {
         this.roomId = snapshot.roomId();
         this.items = snapshot.items();

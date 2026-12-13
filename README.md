@@ -62,7 +62,7 @@ cd backend
 ./mvnw clean test
 ```
 
-107 test geçmelidir. Kural motoru testleri Docker gerektirmez. Entegrasyon testleri için Docker'daki PostgreSQL açık olmalıdır.
+113 test geçmelidir. Kural motoru testleri Docker gerektirmez. Entegrasyon testleri için Docker'daki PostgreSQL açık olmalıdır.
 
 ## API ve olay sözleşmesi
 
@@ -83,6 +83,7 @@ Kısa akış: `POST /api/guests` → `POST /api/rooms/quick-join` veya `POST /ap
 | `auction.first-delay-ms` | 5000 |
 | `auction.next-delay-ms` | 3000 |
 | `auction.bid-timeout-ms` | 10000 |
+| `auction.abandon-ms` | 120000 |
 
 ## Git kuralları
 

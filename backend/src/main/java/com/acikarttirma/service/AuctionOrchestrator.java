@@ -15,6 +15,8 @@ import com.acikarttirma.engine.WithdrawResult;
 import com.acikarttirma.exception.ApiException;
 import com.acikarttirma.model.User;
 import com.acikarttirma.model.enums.Slot;
+import com.acikarttirma.model.enums.RoomStatus;
+import com.acikarttirma.repository.RoomRepository;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
@@ -40,7 +42,10 @@ import org.springframework.stereotype.Service;
 public class AuctionOrchestrator {
 
     private static final Logger log = LoggerFactory.getLogger(AuctionOrchestrator.class);
-
+    /** game_cancelled nedeni: oyun akışında (ihale açma/kapama, oyun sonu) sunucu hatası. */
+    static final String CANCEL_SERVER_ERROR = "SERVER_ERROR";
+    /** game_cancelled nedeni: üç oyuncu da uzun süre bağlantısız kaldı. */
+    static final String CANCEL_ABANDONED = "ABANDONED";
     private final Map<Long, LiveGame> games = new ConcurrentHashMap<>();
 
     private final GuestService guestService;
@@ -48,6 +53,7 @@ public class AuctionOrchestrator {
     private final AuctionEventPublisher publisher;
     private final AuctionTimings timings;
     private final ResultService resultService;
+    private final RoomRepository roomRepository;
     private final ScheduledExecutorService scheduler;
 
     public AuctionOrchestrator(GuestService guestService,
@@ -55,12 +61,14 @@ public class AuctionOrchestrator {
                                AuctionEventPublisher publisher,
                                AuctionTimings timings,
                                ResultService resultService,
+                               RoomRepository roomRepository,
                                @Qualifier("auctionScheduler") ScheduledExecutorService scheduler) {
         this.guestService = guestService;
         this.persistence = persistence;
         this.publisher = publisher;
         this.timings = timings;
         this.resultService = resultService;
+        this.roomRepository = roomRepository;
         this.scheduler = scheduler;
     }
 
@@ -160,9 +168,14 @@ public class AuctionOrchestrator {
         }
     }
 
-    /** Anlık durum: istemci kendini buradan senkronlar. */
-    public LiveStateView getState(Long roomId) {
-        LiveGame game = requireGame(roomId);
+    /** Anlık durum: istemci kendini buradan senkronlar. */    public LiveStateView getState(Long roomId) {
+        LiveGame game = games.get(roomId);
+        if (game == null) {
+            if (isFinished(roomId)) {
+                return finishedStateFromDb(roomId);
+            }
+            game = requireGame(roomId); // oyun yok: GAME_CANCELLED veya GAME_NOT_STARTED fırlatır
+        }
         game.lock.lock();
         try {
             LiveStateView.CurrentAuction currentView = null;
@@ -179,7 +192,8 @@ public class AuctionOrchestrator {
                 players.add(new LiveStateView.PlayerBudget(ps.roomPlayerId(), ps.userId(), ps.seat(),
                         ps.username(), state.getBudget(), state.isConnected(), filled));
             }
-            return new LiveStateView(game.finished, game.cursor, game.items.size(), currentView, players);
+            return new LiveStateView(game.finished, game.cursor, game.items.size(), currentView, players,
+                    game.finished ? game.result : null);
         } finally {
             game.lock.unlock();
         }
@@ -214,6 +228,7 @@ public class AuctionOrchestrator {
                 if (game.current != null && game.current.isDecided()) {
                     closeCurrent(game);
                 }
+                startAbandonTimerIfEveryoneLeft(game);
             } finally {
                 game.lock.unlock();
             }
@@ -236,6 +251,11 @@ public class AuctionOrchestrator {
                 player.setConnected(true);
                 publisher.toRoom(game.roomId, AuctionEvent.of(AuctionEvent.PLAYER_RECONNECTED,
                         new AuctionPayloads.PlayerConnection(roomPlayerId)));
+                cancelAbandonTimer(game);
+                if (game.waitingForPlayers) {
+                    game.waitingForPlayers = false;
+                    scheduler.schedule(() -> openNext(game), timings.getNextDelayMs(), TimeUnit.MILLISECONDS);
+                }
             } finally {
                 game.lock.unlock();
             }
@@ -253,13 +273,18 @@ public class AuctionOrchestrator {
             }
             doOpenNext(game);
         } catch (RuntimeException e) {
-            log.error("İhale açılamadı, oda={}", game.roomId, e);
+            log.error("İhale açılamadı, oyun iptal ediliyor, oda={}", game.roomId, e);
+            cancelGame(game, CANCEL_SERVER_ERROR);
         } finally {
             game.lock.unlock();
         }
     }
 
     private void doOpenNext(LiveGame game) {
+        if (nobodyConnected(game)) {
+            game.waitingForPlayers = true; // biri dönünce onPlayerConnected ihaleyi tekrar planlar
+            return;
+        }
         while (game.cursor < game.items.size()) {
             GameSnapshot.ItemSnapshot item = game.items.get(game.cursor++);
             Optional<PlayerState> opener = game.rotation.pickOpener(item.slot(), item.startingPrice());
@@ -313,12 +338,14 @@ public class AuctionOrchestrator {
                     new AuctionPayloads.Tier3Assigned(entries, budgets(game))));
 
             GameResultView result = resultService.finishGame(game.roomId);
+            game.result = result;
             game.finished = true;
             publisher.toRoom(game.roomId, AuctionEvent.of(AuctionEvent.GAME_FINISHED, result));
             // Biten oyun bir süre sorgulanabilsin (GET /live), sonra bellekten silinir.
             scheduler.schedule(() -> games.remove(game.roomId), 10, TimeUnit.MINUTES);
         } catch (RuntimeException e) {
-            log.error("Oyun sonu işlenemedi, oda={}", game.roomId, e);
+            log.error("Oyun sonu işlenemedi, oyun iptal ediliyor, oda={}", game.roomId, e);
+            cancelGame(game, CANCEL_SERVER_ERROR);
         } finally {
             game.lock.unlock();
         }
@@ -343,7 +370,8 @@ public class AuctionOrchestrator {
             }
             closeCurrent(game);
         } catch (RuntimeException e) {
-            log.error("İhale kapatılamadı, oda={}", game.roomId, e);
+            log.error("İhale kapatılamadı, oyun iptal ediliyor, oda={}", game.roomId, e);
+            cancelGame(game, CANCEL_SERVER_ERROR);
         } finally {
             game.lock.unlock();
         }
@@ -370,11 +398,109 @@ public class AuctionOrchestrator {
         }
     }
 
+    /**
+     * Oyunu iptal eder (kilit tutulurken çağrılır): sayaç durur, oyun bellekten silinir, oda CANCELLED
+     * olur ve odaya game_cancelled yayınlanır. Bitmiş veya durdurulmuş oyuna dokunmaz.
+     * DB'ye yazılamasa bile oyuncular haberdar edilir.
+     */
+    private void cancelGame(LiveGame game, String reason) {
+        if (game.stopped || game.finished) {
+            return;
+        }
+        game.stopped = true;
+        if (game.timer != null) {
+            game.timer.cancel(false);
+            game.timer = null;
+        }
+        cancelAbandonTimer(game);
+        games.remove(game.roomId);
+        try {
+            persistence.markCancelled(game.roomId);
+        } catch (RuntimeException e) {
+            log.error("Oda iptal olarak işaretlenemedi, oda={}", game.roomId, e);
+        }
+        publisher.toRoom(game.roomId, AuctionEvent.of(AuctionEvent.GAME_CANCELLED,
+                new AuctionPayloads.GameCancelled(reason)));
+    }
+
+    private boolean isFinished(Long roomId) {
+        return roomRepository.findById(roomId)
+                .map(room -> room.getStatus() == RoomStatus.FINISHED)
+                .orElse(false);
+    }
+
+    /**
+     * Bellekten silinmiş bitmiş oyunun görünümü, sonuçtan kurulur. İhale sayısı = slot x 2 (T1 ve T2).
+     * Bütçe kalan bütçedir, dolu slotlar kadrodaki slotlardır.
+     */
+    private LiveStateView finishedStateFromDb(Long roomId) {
+        GameResultView result = resultService.getResult(roomId);
+        List<LiveStateView.PlayerBudget> players = result.players().stream()
+                .map(p -> new LiveStateView.PlayerBudget(p.roomPlayerId(), p.userId(), p.seatNumber(),
+                        p.username(), p.remainingBudget(), false,
+                        p.squad().stream().map(GameResultView.SquadEntry::slot).toList()))
+                .toList();
+        int totalAuctions = Slot.values().length * 2;
+        return new LiveStateView(true, totalAuctions, totalAuctions, null, players, result);
+    }
+
+
+    private static boolean nobodyConnected(LiveGame game) {
+        return game.players.values().stream().noneMatch(PlayerState::isConnected);
+    }
+
+    /** Üç oyuncu da kopuksa (ve sayaç yoksa) terk sayacını başlatır. Kilit tutulurken çağrılır. */
+    private void startAbandonTimerIfEveryoneLeft(LiveGame game) {
+        if (game.abandonTimer != null || !nobodyConnected(game)) {
+            return;
+        }
+        long version = ++game.abandonVersion;
+        game.abandonTimer = scheduler.schedule(() -> onAbandoned(game, version),
+                timings.getAbandonMs(), TimeUnit.MILLISECONDS);
+    }
+
+    private void cancelAbandonTimer(LiveGame game) {
+        game.abandonVersion++;
+        if (game.abandonTimer != null) {
+            game.abandonTimer.cancel(false);
+            game.abandonTimer = null;
+        }
+    }
+
+    /** Terk sayacı doldu: hâlâ kimse bağlı değilse oyun iptal edilir. */
+    private void onAbandoned(LiveGame game, long version) {
+        game.lock.lock();
+        try {
+            if (game.abandonVersion != version) {
+                return; // biri döndü veya sayaç yenilendi
+            }
+            game.abandonTimer = null;
+            if (nobodyConnected(game)) {
+                log.info("Üç oyuncu da bağlantısız kaldı, oyun iptal ediliyor, oda={}", game.roomId);
+                cancelGame(game, CANCEL_ABANDONED);
+            }
+        } catch (RuntimeException e) {
+            log.error("Terk kontrolü yapılamadı, oda={}", game.roomId, e);
+        } finally {
+            game.lock.unlock();
+        }
+    }
+
     // ------------------------------------------------------------------ yardımcılar
 
+    /**
+     * Bellekteki canlı oyun. Yoksa DB'ye bakılır: oda iptal edildiyse 409 GAME_CANCELLED
+     * (istemci "oyun iptal edildi" deyip menüye döner), değilse 404 GAME_NOT_STARTED.
+     */
     private LiveGame requireGame(Long roomId) {
         LiveGame game = games.get(roomId);
         if (game == null) {
+            boolean cancelled = roomRepository.findById(roomId)
+                    .map(room -> room.getStatus() == RoomStatus.CANCELLED)
+                    .orElse(false);
+            if (cancelled) {
+                throw new ApiException(HttpStatus.CONFLICT, "GAME_CANCELLED", "Oyun iptal edildi");
+            }
             throw new ApiException(HttpStatus.NOT_FOUND, "GAME_NOT_STARTED", "Bu oda için oyun başlamadı");
         }
         return game;

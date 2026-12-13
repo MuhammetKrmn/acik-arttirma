@@ -23,7 +23,7 @@ Tüm uçların şeması ayrıca Swagger'da: `http://localhost:8080/swagger-ui.ht
 6. Her ihalede: açan oyuncu açılış fiyatını otomatik verir ve lider olur. Diğerleri +1/+5/+10 ile yükseltir veya çekilir. Son kabul edilen tekliften **10 sn** sonra ihale kapanır, lider kartı alır (`auction_closed`). Sonraki ihale yaklaşık 3 sn sonra açılır.
 7. 22 ihale bitince `auctions_finished`, kısa bir beklemeden sonra boş kalan slotlar için Tier 3 / U19 ataması (`tier3_assigned`) ve oyun sonu (`game_finished`).
 
-Oda durumları: `LOBBY` → `SETUP` → `AUCTION_ACTIVE` → ... → `FINISHED`.
+Oda durumları: `LOBBY` → `SETUP` → `AUCTION_ACTIVE` → ... → `FINISHED`. Yarıda kalan oyun: `CANCELLED` (bölüm 6).
 
 Slotlar (11 adet): `GK, LB, CB_1, CB_2, RB, CDM, CM, CAM, LW, ST, RW`.
 Mevkiler: `GK, LB, CB, RB, CDM, CM, CAM, LW, ST, RW` (CB_1 ve CB_2 ikisi de CB mevkisinden kart alır).
@@ -85,11 +85,11 @@ Mevkiler: `GK, LB, CB, RB, CDM, CM, CAM, LW, ST, RW` (CB_1 ve CB_2 ikisi de CB m
   "players": [
     { "roomPlayerId": 11, "userId": 3, "seatNumber": 1, "username": "Kursat",
       "budget": 940, "connected": true, "filledSlots": ["GK", "ST"] }
-  ]
+  ],
+  "result": null
 }
 ```
-
-`current` ihale yokken (iki ihale arası) `null` olabilir.
+`current` ihale yokken (iki ihale arası) `null` olabilir. `result` oyun sürerken `null`, oyun bitince `GameResultView`. Biten oyun bellekten silinse de (10 dk sonra) `/live` çalışır: `finished: true`, `current: null` ve `result` dolu döner.
 
 ### Hata biçimi
 
@@ -102,7 +102,7 @@ Mevkiler: `GK, LB, CB, RB, CDM, CM, CAM, LW, ST, RW` (CB_1 ve CB_2 ikisi de CB m
 | 401 | `TOKEN_REQUIRED` / `TOKEN_INVALID` | `X-Player-Token` yok veya geçersiz |
 | 403 | `NOT_IN_ROOM` | Odanın oyuncusu değilsin (oda, lobi, canlı durum ve sonuç uçları sadece oyunculara açık) |
 | 404 | `ROOM_NOT_FOUND` / `GAME_NOT_STARTED` / `CONCEPT_NOT_FOUND` | Oda yok (yanlış oda kodu dahil) / oyun başlamadı / seçilen konsept yok |
-| 409 | `ROOM_NOT_IN_LOBBY`, `ROOM_FULL`, `GAME_ALREADY_STARTED`, `GAME_NOT_FINISHED`, `CONCEPT_NOT_PLAYABLE` | Duruma uygun olmayan istek (`CONCEPT_NOT_PLAYABLE`: seçilen konseptin kart havuzu eksik) |
+| 409 | `ROOM_NOT_IN_LOBBY`, `ROOM_FULL`, `GAME_ALREADY_STARTED`, `GAME_NOT_FINISHED`, `CONCEPT_NOT_PLAYABLE`, `GAME_CANCELLED` | Duruma uygun olmayan istek (`CONCEPT_NOT_PLAYABLE`: seçilen konseptin kart havuzu eksik, `GAME_CANCELLED`: oyun iptal edildi, bölüm 6) |
 | 503 | `NO_PLAYABLE_CONCEPT` | Oynanabilir konsept yok |
 | 429 | `RATE_LIMITED` | Çok sık istek: misafir açma (IP başına 10/dk), oda kurma (5/dk), kodla katılma (10/dk). Biraz bekleyip tekrar denenir |
 
@@ -144,6 +144,7 @@ Her olay şu zarfla gelir: `{ "type": "...", "data": { ... } }`.
 | `player_reconnected` | `{ "roomPlayerId" }` |
 | `tier3_assigned` | `{ "entries": [ { "roomPlayerId", "slot", "type", "price", "card": CardInfo } ], "budgets": { ... } }`. `type`: `TIER3_AUTO` veya `U19_PENALTY` |
 | `game_finished` | `GameResultView` (aşağıda) |
+| `game_cancelled` | `{ "reason" }`. Oyun iptal edildi, puan verilmez. `reason`: `SERVER_ERROR` (oyun akışında sunucu hatası) veya `ABANDONED` (üç oyuncu da 2 dk bağlantısız kaldı). Frontend "oyun iptal edildi" deyip menüye döner |
 
 ### Sana özel olaylar (`/user/queue/bids`)
 
@@ -189,6 +190,10 @@ Her olay şu zarfla gelir: `{ "type": "...", "data": { ... } }`.
 - Aynı token ile yeniden bağlanınca `player_reconnected` yayınlanır. Mevcut ihaleye giremez, sonrakilere girer.
 - Dönen istemci `GET /api/rooms/{id}/live` ile kendini senkronlar.
 - Kopuk oyuncular da oyun sonunda Tier 3 / U19 kartlarını alır.
+- **Üç oyuncu da kopuksa** yeni ihale açılmaz, oyun bekler. O an yürüyen ihale normal kapanır. İlk dönen oyuncuyla oyun kaldığı yerden devam eder. 2 dakika (`auction.abandon-ms`) içinde kimse dönmezse oyun iptal edilir: `game_cancelled` (`ABANDONED`), oda `CANCELLED`.
+- **Sunucu oyun ortasında yeniden başlarsa** (deploy, çökme) canlı oyun kaybolur. Açılışta oyun ortasında kalan odalar `CANCELLED` yapılır. İstemci `/live`'dan 409 `GAME_CANCELLED` alır.
+- **Oyun akışında sunucu hatası olursa** (ihale açılamadı, kapatılamadı, oyun sonu işlenemedi) oyun iptal edilir: `game_cancelled` (`SERVER_ERROR`).
+- İptal edilen oyunlar puan vermez. Tek bir oyuncunun çıkıp gitmesi oyunu iptal etmez: oyun devam eder, o oyuncu sıralamasına göre puan alır.
 
 ## 7. Süre ayarları (sunucu tarafı)
 
@@ -199,6 +204,7 @@ Her olay şu zarfla gelir: `{ "type": "...", "data": { ... } }`.
 | `auction.first-delay-ms` | 5000 (oyun başlayınca ilk ihaleye kadar) |
 | `auction.next-delay-ms` | 3000 (ihaleler arası) |
 | `auction.bid-timeout-ms` | 10000 (son tekliften sonra kapanış) |
+| `auction.abandon-ms` | 120000 (üç oyuncu da bağlantısız kalırsa oyunun iptal edilmesine kadar. Bu sürede yeni ihale açılmaz) |
 
 ## 8. Tier 3 ve U19 kuralı
 
