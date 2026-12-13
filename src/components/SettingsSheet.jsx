@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../api';
 import { THEMES, setTheme, useTheme } from '../theme/themes';
 import Sheet from './ui/Sheet';
+import InstallSection from './InstallSection';
 import { IconCheck, IconLogout, IconPerson } from './ui/icons';
 
 const isAuthError = (err) => err.code === 'TOKEN_INVALID' || err.code === 'TOKEN_REQUIRED';
@@ -116,6 +117,8 @@ export default function SettingsSheet({ session, onClose, onRenamed, onLogout })
           </button>
         ))}
       </section>
+
+      <InstallSection />
 
       {/* Tema */}
       <section className="flex flex-col gap-3" aria-labelledby="theme-title">
