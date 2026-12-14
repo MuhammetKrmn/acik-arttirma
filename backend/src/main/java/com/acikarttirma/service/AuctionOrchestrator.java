@@ -14,6 +14,7 @@ import com.acikarttirma.engine.Tier3Assignment;
 import com.acikarttirma.engine.WithdrawResult;
 import com.acikarttirma.exception.ApiException;
 import com.acikarttirma.model.User;
+import com.acikarttirma.model.enums.AcquisitionType;
 import com.acikarttirma.model.enums.Slot;
 import com.acikarttirma.model.enums.RoomStatus;
 import com.acikarttirma.repository.RoomRepository;
@@ -189,8 +190,10 @@ public class AuctionOrchestrator {
             for (GameSnapshot.PlayerSnapshot ps : game.playerSnapshots) {
                 PlayerState state = game.players.get(ps.roomPlayerId());
                 List<Slot> filled = Arrays.stream(Slot.values()).filter(state::hasFilled).toList();
+                List<LiveStateView.SquadSlot> squad = List.copyOf(
+                        game.squads.getOrDefault(ps.roomPlayerId(), List.of()));
                 players.add(new LiveStateView.PlayerBudget(ps.roomPlayerId(), ps.userId(), ps.seat(),
-                        ps.username(), state.getBudget(), state.isConnected(), filled));
+                        ps.username(), state.getBudget(), state.isConnected(), filled, squad));
             }
             return new LiveStateView(game.finished, game.cursor, game.items.size(), currentView, players,
                     game.finished ? game.result : null);
@@ -334,6 +337,10 @@ public class AuctionOrchestrator {
                 }
             }
             List<AuctionPayloads.Tier3Entry> entries = persistence.assignTier3(game.roomId, bySlot);
+            for (AuctionPayloads.Tier3Entry e : entries) {
+                addToSquad(game, e.roomPlayerId(),
+                        new LiveStateView.SquadSlot(e.slot(), e.card(), e.price(), e.type()));
+            }
             publisher.toRoom(game.roomId, AuctionEvent.of(AuctionEvent.TIER3_ASSIGNED,
                     new AuctionPayloads.Tier3Assigned(entries, budgets(game))));
 
@@ -390,6 +397,8 @@ public class AuctionOrchestrator {
         game.currentItem = null;
         try {
             persistence.recordSale(item.itemId(), outcome.winnerId(), outcome.price());
+            addToSquad(game, outcome.winnerId(), new LiveStateView.SquadSlot(item.slot(), cardInfo(item),
+                    outcome.price(), AcquisitionType.AUCTION));
             publisher.toRoom(game.roomId, AuctionEvent.of(AuctionEvent.AUCTION_CLOSED,
                     new AuctionPayloads.AuctionClosed(item.sequenceNo(), item.slot(), outcome.winnerId(),
                             outcome.price(), budgets(game))));
@@ -438,12 +447,25 @@ public class AuctionOrchestrator {
         List<LiveStateView.PlayerBudget> players = result.players().stream()
                 .map(p -> new LiveStateView.PlayerBudget(p.roomPlayerId(), p.userId(), p.seatNumber(),
                         p.username(), p.remainingBudget(), false,
-                        p.squad().stream().map(GameResultView.SquadEntry::slot).toList()))
+                        p.squad().stream().map(GameResultView.SquadEntry::slot).toList(),
+                        p.squad().stream().map(AuctionOrchestrator::squadSlotOf).toList()))
                 .toList();
         int totalAuctions = Slot.values().length * 2;
         return new LiveStateView(true, totalAuctions, totalAuctions, null, players, result);
     }
 
+
+    /** Kilit tutulurken çağrılır. */
+    private static void addToSquad(LiveGame game, Long roomPlayerId, LiveStateView.SquadSlot entry) {
+        game.squads.computeIfAbsent(roomPlayerId, id -> new ArrayList<>()).add(entry);
+    }
+
+    /** Bitmiş oyunun sonucundan kadro slotu. Sonuçta kart ID'si ve açılış fiyatı olmadığı için boş geçilir. */
+    private static LiveStateView.SquadSlot squadSlotOf(GameResultView.SquadEntry e) {
+        AuctionPayloads.CardInfo card = new AuctionPayloads.CardInfo(null, e.playerName(), e.nationality(),
+                e.photoUrl(), e.club(), e.position(), 0);
+        return new LiveStateView.SquadSlot(e.slot(), card, e.paidPrice(), e.acquisitionType());
+    }
 
     private static boolean nobodyConnected(LiveGame game) {
         return game.players.values().stream().noneMatch(PlayerState::isConnected);

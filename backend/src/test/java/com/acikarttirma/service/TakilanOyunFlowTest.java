@@ -118,6 +118,9 @@ class TakilanOyunFlowTest extends FlowTestSupport {
         assertEquals(bellekte.result().winnerRoomPlayerIds(), dbden.result().winnerRoomPlayerIds());
         assertEquals(3, dbden.players().size());
         assertEquals(11, dbden.players().get(0).filledSlots().size(), "oyun sonunda her slot dolu");
+        assertEquals(11, bellekte.players().get(0).squad().size(), "/live kadroyu kartlarıyla döner (B5)");
+        assertNotNull(bellekte.players().get(0).squad().get(0).card().playerName());
+        assertEquals(11, dbden.players().get(0).squad().size(), "bellekten silinse de kadro döner");
     }
 
     @Test
