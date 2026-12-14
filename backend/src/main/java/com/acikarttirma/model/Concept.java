@@ -1,7 +1,10 @@
 package com.acikarttirma.model;
 
+import com.acikarttirma.model.enums.ConceptCategory;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -28,6 +31,10 @@ public class Concept {
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "category", nullable = false, length = 20)
+    private ConceptCategory category = ConceptCategory.OTHER;
+
     protected Concept() {
     }
 
@@ -45,4 +52,6 @@ public class Concept {
     public void setPhotoUrl(String photoUrl) { this.photoUrl = photoUrl; }
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }
+    public ConceptCategory getCategory() { return category; }
+    public void setCategory(ConceptCategory category) { this.category = category; }
 }

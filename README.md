@@ -62,7 +62,7 @@ cd backend
 ./mvnw clean test
 ```
 
-118 test geçmelidir. Kural motoru testleri Docker gerektirmez. Entegrasyon testleri için Docker'daki PostgreSQL açık olmalıdır.
+125 test geçmelidir. Kural motoru testleri Docker gerektirmez. Entegrasyon testleri için Docker'daki PostgreSQL açık olmalıdır.
 
 ## API ve olay sözleşmesi
 

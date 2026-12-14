@@ -173,7 +173,7 @@ class AuctionFlowTest {
             for (int i = 0; i < 3; i++) {
                 Callable<Void> task = () -> {
                     gate.await();
-                    orchestrator.placeBid(roomId, bidder.userId(), price, 1);
+                    orchestrator.placeBid(roomId, bidder.userId(), price, 5);
                     return null;
                 };
                 futures.add(pool.submit(task));
@@ -200,7 +200,7 @@ class AuctionFlowTest {
 
         LiveStateView state = orchestrator.getState(roomId);
         assertNotNull(state.current());
-        assertEquals(price + 1, state.current().price());
+        assertEquals(price + 5, state.current().price());
     }
 
     @Test

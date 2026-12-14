@@ -161,7 +161,7 @@ class SecurityFlowTest extends FlowTestSupport {
     void istemciSeediYokSayilir() {
         GuestResponse ali = yeniMisafir();
 
-        RoomView oda = roomController.create(ali.playerToken(), new CreateRoomRequest(42L, null));
+        RoomView oda = roomController.create(ali.playerToken(), new CreateRoomRequest(42L, null, null, null));
         createdRooms.add(oda.roomId());
 
         Long seed = jdbc.queryForObject("SELECT seed FROM rooms WHERE room_id = ?", Long.class, oda.roomId());

@@ -43,18 +43,17 @@ class AuctionBidTest {
     }
 
     @Test
-    void uc_artisinDaUcuKabulEdilir() {
+    void ikiArtisinIkisiDeKabulEdilir() {
         Auction a = auction();
-        assertTrue(a.placeBid(2, 30, 1).accepted());   // 31
-        assertTrue(a.placeBid(3, 31, 5).accepted());   // 36
-        assertTrue(a.placeBid(1, 36, 10).accepted());  // 46
-        assertEquals(46, a.getCurrentPrice());
+        assertTrue(a.placeBid(2, 30, 5).accepted());   // 35
+        assertTrue(a.placeBid(3, 35, 10).accepted());  // 45
+        assertEquals(45, a.getCurrentPrice());
     }
 
     @Test
     void gecersizArtisReddedilir() {
         Auction a = auction();
-        for (int bad : new int[] {0, 2, 3, 7, 20, -5}) {
+        for (int bad : new int[] {0, 1, 2, 3, 7, 20, -5}) { // +1M kaldırıldı
             BidResult r = a.placeBid(2, 30, bad);
             assertFalse(r.accepted(), "artış " + bad + " reddedilmeli");
             assertEquals(BidRejectReason.INVALID_INCREMENT, r.reason());
@@ -76,7 +75,7 @@ class AuctionBidTest {
     @Test
     void liderKendiUstuneTeklifVeremez() {
         Auction a = auction();
-        BidResult r = a.placeBid(1, 30, 1);
+        BidResult r = a.placeBid(1, 30, 5);
         assertFalse(r.accepted());
         assertEquals(BidRejectReason.ALREADY_LEADER, r.reason());
     }
@@ -91,10 +90,11 @@ class AuctionBidTest {
         assertEquals(BidRejectReason.INSUFFICIENT_BUDGET, tooMuch.reason());
 
         assertTrue(a.placeBid(2, 30, 5).accepted());  // 35 <= 36
-        a.placeBid(3, 35, 1);                           // 36, lider 3
-        assertTrue(a.placeBid(1, 36, 1).accepted());   // 37 (1'in bütçesi yeterli)
-        BidResult exact = a.placeBid(2, 37, 1);        // 38 > 36
+        a.placeBid(3, 35, 5);                           // 40, lider 3
+        assertTrue(a.placeBid(1, 40, 5).accepted());   // 45 (1'in bütçesi yeterli)
+        BidResult exact = a.placeBid(2, 45, 5);        // 50 > 36
         assertFalse(exact.accepted());
+        assertEquals(BidRejectReason.INSUFFICIENT_BUDGET, exact.reason());
     }
 
     @Test
@@ -107,7 +107,7 @@ class AuctionBidTest {
     @Test
     void slotuDolanOyuncuTeklifVeremez() {
         p2.fillSlot(SLOT);
-        BidResult r = auction().placeBid(2, 30, 1);
+        BidResult r = auction().placeBid(2, 30, 5);
         assertFalse(r.accepted());
         assertEquals(BidRejectReason.SLOT_FULL, r.reason());
     }
@@ -115,14 +115,14 @@ class AuctionBidTest {
     @Test
     void baglantisiKopanOyuncuTeklifVeremez() {
         p2.setConnected(false);
-        BidResult r = auction().placeBid(2, 30, 1);
+        BidResult r = auction().placeBid(2, 30, 5);
         assertFalse(r.accepted());
         assertEquals(BidRejectReason.PLAYER_DISCONNECTED, r.reason());
     }
 
     @Test
     void ihaledeOlmayanOyuncuReddedilir() {
-        BidResult r = auction().placeBid(99, 30, 1);
+        BidResult r = auction().placeBid(99, 30, 5);
         assertFalse(r.accepted());
         assertEquals(BidRejectReason.UNKNOWN_PLAYER, r.reason());
     }

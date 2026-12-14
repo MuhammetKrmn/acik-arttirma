@@ -69,7 +69,7 @@ class DisconnectFlowTest extends FlowTestSupport {
         bekle(roomId, AuctionEvent.PLAYER_RECONNECTED, 2000);
 
         // Aynı ihalede teklif veremez: kopunca o ihaleden çekilmiş sayıldı.
-        orchestrator.placeBid(roomId, rival.userId(), started.price(), 1);
+        orchestrator.placeBid(roomId, rival.userId(), started.price(), 5);
         Recorded rejected = recorder.all.stream()
                 .filter(r -> rival.userId().equals(r.userId())
                         && r.event().type().equals(AuctionEvent.BID_REJECTED))
