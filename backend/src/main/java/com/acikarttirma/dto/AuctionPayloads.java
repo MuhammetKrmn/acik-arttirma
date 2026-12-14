@@ -69,4 +69,12 @@ public final class AuctionPayloads {
      */
     public record GameCancelled(String reason) {
     }
+
+    /**
+     * Sohbet mesajı (lobi ve oyun). kind: TEXT (lobide serbest yazı) veya QUICK (hazır mesaj, quickId
+     * listedeki sırası). username: gönderenin o anki nickname'i. sentAtMs: sunucu saati.
+     */
+    public record ChatMessage(Long roomPlayerId, Long userId, String username, String kind, String text,
+                              Integer quickId, long sentAtMs) {
+    }
 }
