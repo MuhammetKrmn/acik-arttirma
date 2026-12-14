@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import AuctionCard from './draft/AuctionCard';
 import OpponentChip from './draft/OpponentChip';
 import SquadsSheet from './draft/SquadsSheet';
@@ -6,11 +6,11 @@ import QuickChatSheet from './draft/QuickChatSheet';
 import { IconCheck } from './ui/icons';
 import useCountdown from '../hooks/useCountdown';
 import useChatBubbles from '../hooks/useChatBubbles';
-import { BID_STEPS, BID_WINDOW_S, BUBBLE_MS, levelName } from '../constants/draft';
+import { BID_STEPS, BID_WINDOW_S, BUBBLE_MS, CHAT_GAP_MS, QUICK_REPLIES, levelName } from '../constants/draft';
 import { api } from '../api';
 import { socketService } from '../SocketService.js';
 import { arenaReducer, initialArenaState } from '../game/arenaReducer';
-import { avatarForSeat, reasonText } from '../game/labels';
+import { avatarForSeat, chatErrorText, reasonText } from '../game/labels';
 
 // Aynı anda sadece bir pencere açık olabilir
 const PANEL = { CHAT: 'chat', SQUADS: 'squads' };
@@ -32,6 +32,8 @@ export default function DraftArena({ session, room, onFinished, onAbandoned }) {
   const startingBudget = room.startingBudget ?? 1000;
   const [state, dispatch] = useReducer(arenaReducer, initialArenaState);
   const [openPanel, setOpenPanel] = useState(null);
+  const { messages, showMessage } = useChatBubbles();
+  const lastChatRef = useRef(0);
 
   // Bağlantı ve olaylar. Lobiden gelindiyse bağlantı zaten açık, sadece dinleyiciler değişir.
   useEffect(() => {
@@ -84,6 +86,8 @@ export default function DraftArena({ session, room, onFinished, onAbandoned }) {
     socketService.connect(token, roomId, {
       onRoomEvent: (event) => {
         if (event.type === 'game_cancelled') onAbandoned(CANCELLED_TEXTS[event.data?.reason] ?? CANCELLED_TEXT);
+        // Hazır mesaj: metni bizdeki listeden (sunucunun metni yedek), balon gönderenin yanında.
+        else if (event.type === 'chat_message') showMessage(event.data.roomPlayerId, QUICK_REPLIES[event.data.quickId] ?? event.data.text);
         else dispatch({ type: 'event', event, receivedAt: Date.now() });
       },
       onPersonalEvent: (event) => {
@@ -93,7 +97,7 @@ export default function DraftArena({ session, room, onFinished, onAbandoned }) {
       },
       onError: (e) => {
         if (e.fatal) onAbandoned(e.message);
-        else dispatch({ type: 'toast', text: e.message });
+        else dispatch({ type: 'toast', text: chatErrorText(e.code) ?? e.message });
       },
       onConnected: resync,
     });
@@ -103,7 +107,7 @@ export default function DraftArena({ session, room, onFinished, onAbandoned }) {
       clearTimeout(retryId);
       socketService.setHandlers({});
     };
-  }, [roomId, session.playerToken, onAbandoned]);
+  }, [roomId, session.playerToken, onAbandoned, showMessage]);
 
   // Oyun bitti: kısa bir bekleyişten sonra sonuç ekranı
   useEffect(() => {
@@ -130,7 +134,6 @@ export default function DraftArena({ session, room, onFinished, onAbandoned }) {
   }));
   const myId = state.players.find((p) => p.userId === session.userId)?.roomPlayerId ?? null;
 
-  const { messages, showMessage } = useChatBubbles({ players, myId });
 
   const cur = state.current;
   const secondsLeft = useCountdown(cur?.status === 'bidding' ? cur.deadlineLocal : null);
@@ -183,10 +186,18 @@ export default function DraftArena({ session, room, onFinished, onAbandoned }) {
     socketService.sendWithdraw(roomId);
   };
 
-  // Hızlı mesajlar backend'e gitmez, sadece senin ekranında balon olarak görünür.
-  const sendQuickReply = (text) => {
-    showMessage(myId, text);
+  // Hazır mesaj sunucuya gider. Balon (seninki dahil) sunucu chat_message gönderince çıkar.
+  const sendQuickReply = (quickId) => {
     closePanel();
+    const now = Date.now();
+    if (now - lastChatRef.current < CHAT_GAP_MS) {
+      dispatch({ type: 'toast', text: chatErrorText('CHAT_RATE_LIMITED') });
+      return;
+    }
+    lastChatRef.current = now;
+    if (!socketService.sendChat(roomId, { kind: 'QUICK', quickId })) {
+      dispatch({ type: 'toast', text: 'Bağlantı yok, yeniden bağlanılıyor...' });
+    }
   };
 
   const danger = bidding && secondsLeft !== null && secondsLeft <= 3;

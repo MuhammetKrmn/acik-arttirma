@@ -412,6 +412,18 @@ html {
     clip-path: var(--p-clip);
   }
 
+  /* Lobi sohbeti: kendi mesajın ve diğerlerininki */
+  .ui-chat-me {
+    background: var(--chat-me-bg);
+    color: var(--chat-me-fg);
+    border: var(--chat-border);
+  }
+  .ui-chat-other {
+    background: var(--chat-other-bg);
+    color: var(--chat-other-fg);
+    border: var(--chat-border);
+  }
+
   /* Konuşma balonu (rakip ve kendi hızlı mesajın) */
   .ui-bubble {
     background: var(--fg);
@@ -445,6 +457,11 @@ html {
   --slot-empty-bg: rgba(5, 20, 15, 0.6);
   --slot-empty-fg: #a8dcc3;
   --slot-empty-border: 2px dashed rgba(234, 255, 244, 0.35);
+  --chat-me-bg: #c6ff3d;
+  --chat-me-fg: #05140f;
+  --chat-other-bg: rgba(255, 255, 255, 0.08);
+  --chat-other-fg: #eafff4;
+  --chat-border: 0;
 }
 
 [data-theme='album'] {
@@ -470,6 +487,11 @@ html {
   --slot-empty-bg: rgba(255, 255, 255, 0.3);
   --slot-empty-fg: #10301b;
   --slot-empty-border: 3px dashed #1b1b1b;
+  --chat-me-bg: #ffc21a;
+  --chat-me-fg: #1b1b1b;
+  --chat-other-bg: #ffffff;
+  --chat-other-fg: #1b1b1b;
+  --chat-border: 2px solid #1b1b1b;
 }
 
 [data-theme='gazete'] {
@@ -495,4 +517,9 @@ html {
   --slot-empty-bg: #f3f0e8;
   --slot-empty-fg: #555555;
   --slot-empty-border: 1px dashed #111111;
+  --chat-me-bg: #111111;
+  --chat-me-fg: #f3f0e8;
+  --chat-other-bg: #ffffff;
+  --chat-other-fg: #111111;
+  --chat-border: 1px solid #111111;
 }

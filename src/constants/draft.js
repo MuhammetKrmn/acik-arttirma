@@ -4,6 +4,8 @@ export const BID_STEPS = [5, 10];
 export const BID_WINDOW_S = 10; // süre halkası için (sunucudaki ihale süresiyle aynı)
 
 // Sohbet
+// Hazır mesajlar. Sıra = quickId: backend'deki ChatService.QUICK_MESSAGES ile aynı sırada olmalı.
+// Değişecekse backend'le birlikte değiştirilir (docs/olay-sozlesmesi.md, bölüm 13).
 export const QUICK_REPLIES = [
   'Bu oyuncu benim! 😎',
   'Bu fiyata mı? 😅',
@@ -13,8 +15,8 @@ export const QUICK_REPLIES = [
 ];
 export const BUBBLE_MS = 3500; // konuşma balonunun ekranda kalma süresi
 
-// Rakiplerin rastgele mesaj atması (sadece tasarım denemesi içindi). Gerçek oyunda kapalı.
-export const DEMO_BOTS = false;
+// Sohbette iki mesaj arası en az bu kadar beklenir (sunucu: saniyede 1 mesaj).
+export const CHAT_GAP_MS = 1000;
 
 // Saha dizilişi (yüzde olarak konum, üstte hücum). id'ler backend'in slot adlarıyla aynı.
 // Kanatlar forvetin biraz arkasında ve geniş, CM ile CDM aynı hizada, bekler stoperlerin önünde.

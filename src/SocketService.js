@@ -84,6 +84,16 @@ class SocketService {
     return true;
   }
 
+  /**
+   * Sohbet: lobide { kind: 'TEXT', text }, oyunda { kind: 'QUICK', quickId } (QUICK_REPLIES sırası).
+   * Mesaj ekrana burada eklenmez: sunucu chat_message olayını gönderene de yollar, ekran onu gösterir.
+   */
+  sendChat(roomId, message) {
+    if (!this.client?.connected) return false;
+    this.client.publish({ destination: `/app/rooms/${roomId}/chat`, body: JSON.stringify(message) });
+    return true;
+  }
+
   /** Sadece oyundan tamamen çıkarken (ana menüye dönüş, çıkış) çağrılır. */
   disconnect() {
     if (this.client) {
