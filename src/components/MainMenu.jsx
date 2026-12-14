@@ -3,6 +3,9 @@ import { api } from '../api';
 import { useTheme } from '../theme/themes';
 import RoomCard from './RoomCard';
 import SettingsSheet from './SettingsSheet';
+import StatsSheet from './StatsSheet';
+import SeasonPanel from './leaderboard/SeasonPanel';
+import LeaderboardSheet from './leaderboard/LeaderboardSheet';
 import { IconArrowRight, IconMenu, IconPerson, IconTrophy } from './ui/icons';
 
 const isAuthError = (err) => err.code === 'TOKEN_INVALID' || err.code === 'TOKEN_REQUIRED';
@@ -14,7 +17,8 @@ export default function MainMenu({ session, notice, onDismissNotice, onJoined, o
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [roomMode, setRoomMode] = useState(null); // null | 'create' | 'join'
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  // Açık pencere: 'settings' | 'stats' | 'leaderboard' | null
+  const [sheet, setSheet] = useState(null);
 
   // Rekabetçi Mod: açık bir odaya sokar, yoksa yeni oda kurar.
   const play = async () => {
@@ -38,17 +42,14 @@ export default function MainMenu({ session, notice, onDismissNotice, onJoined, o
   return (
     <div className="ui-app min-h-dvh flex flex-col relative overflow-x-hidden animate-fade-in">
       <header className="flex items-center justify-between gap-3 px-4 sm:px-10 pt-[max(1rem,env(safe-area-inset-top))] pb-4">
-        {/* Liderlik tablosu backend'de sezon sistemi gelince açılacak */}
         <button
           type="button"
-          disabled
-          title="Liderlik tablosu yakında"
-          className="ui-chip ui-display h-11 px-4 flex items-center gap-2 text-sm sm:text-base opacity-70 cursor-not-allowed"
+          onClick={() => setSheet('leaderboard')}
+          className="ui-chip ui-press ui-display h-11 px-4 flex items-center gap-2 text-sm sm:text-base"
           style={{ fontStyle: 'normal' }}
         >
           <IconTrophy width={20} height={20} />
           Liderlik
-          <span className="text-[10px] tracking-wider opacity-80">· Yakında</span>
         </button>
 
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -60,7 +61,7 @@ export default function MainMenu({ session, notice, onDismissNotice, onJoined, o
           </div>
           <button
             type="button"
-            onClick={() => setSettingsOpen(true)}
+            onClick={() => setSheet('settings')}
             aria-label="Ayarlar"
             className="ui-chip ui-press w-11 h-11 shrink-0 flex items-center justify-center"
           >
@@ -131,25 +132,7 @@ export default function MainMenu({ session, notice, onDismissNotice, onJoined, o
           </div>
         </section>
 
-        <aside className="ui-panel w-full lg:w-[360px] shrink-0 p-5 flex flex-col gap-3">
-          <div className="flex items-baseline justify-between gap-3">
-            <h2 className="ui-display text-xl" style={{ fontStyle: 'normal' }}>Sezon tablosu</h2>
-            <span className="ui-muted text-xs font-bold uppercase tracking-wider">Yakında</span>
-          </div>
-          <p className="ui-muted text-sm leading-relaxed">
-            Rekabetçi Mod oyunları puan kazandıracak. Her sezon 45 gün sürecek, en iyiler burada görünecek.
-          </p>
-          <div className="flex gap-3">
-            <div className="flex-1 ui-row-line pb-2 flex flex-col">
-              <span className="ui-display text-3xl leading-none" style={{ color: 'var(--gold)' }}>+30</span>
-              <span className="ui-muted text-xs">Birinciye</span>
-            </div>
-            <div className="flex-1 ui-row-line pb-2 flex flex-col">
-              <span className="ui-display text-3xl leading-none">+10</span>
-              <span className="ui-muted text-xs">İkinciye</span>
-            </div>
-          </div>
-        </aside>
+        <SeasonPanel session={session} onOpen={() => setSheet('leaderboard')} />
       </main>
 
       {roomMode && (
@@ -163,14 +146,17 @@ export default function MainMenu({ session, notice, onDismissNotice, onJoined, o
         />
       )}
 
-      {settingsOpen && (
+      {sheet === 'settings' && (
         <SettingsSheet
           session={session}
-          onClose={() => setSettingsOpen(false)}
+          onClose={() => setSheet(null)}
           onProfile={onProfile}
           onLogout={onLogout}
+          onOpenStats={() => setSheet('stats')}
         />
       )}
+      {sheet === 'stats' && <StatsSheet session={session} onClose={() => setSheet(null)} onAuthError={onLogout} />}
+      {sheet === 'leaderboard' && <LeaderboardSheet session={session} onClose={() => setSheet(null)} />}
     </div>
   );
 }
