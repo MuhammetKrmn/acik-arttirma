@@ -77,6 +77,8 @@ export const api = {
   getMe: (token) => request('/api/me', { token }),
   /** Nickname değiştir (2-20 karakter). INVALID_USERNAME dönebilir. */
   setNickname: (token, nickname) => request('/api/me/nickname', { method: 'PATCH', token, body: { nickname } }),
+  /** Avatar seç (1-30). 1-30 dışı 400 INVALID_AVATAR. */
+  setAvatar: (token, avatarId) => request('/api/me/avatar', { method: 'PATCH', token, body: { avatarId } }),
   /** Şifre değiştir (sadece kayıtlı hesap). WRONG_PASSWORD, INVALID_PASSWORD dönebilir. */
   changePassword: (token, currentPassword, newPassword) =>
     request('/api/me/password', { method: 'POST', token, body: { currentPassword, newPassword } }),

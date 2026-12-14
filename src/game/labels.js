@@ -1,8 +1,7 @@
 // Ekranda gösterilen sabit yazılar ve koltuk avatarları.
 
 // Backend avatar tutmaz; koltuk numarasına göre veriyoruz (1, 2, 3).
-export const SEAT_AVATARS = ['👑', '🦅', '🐺'];
-export const avatarForSeat = (seatNumber) => SEAT_AVATARS[(seatNumber - 1) % SEAT_AVATARS.length];
+// Oyuncu avatarları: src/game/avatars.js
 
 // bid_rejected / withdraw_rejected sebepleri (docs/olay-sozlesmesi.md, bölüm 5)
 export const REJECT_REASONS = {

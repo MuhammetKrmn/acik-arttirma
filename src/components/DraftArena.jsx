@@ -11,7 +11,7 @@ import { BID_STEPS, BID_WINDOW_S, BUBBLE_MS, CHAT_GAP_MS, QUICK_REPLIES, levelNa
 import { api } from '../api';
 import { socketService } from '../SocketService.js';
 import { arenaReducer, initialArenaState } from '../game/arenaReducer';
-import { avatarForSeat, budgetErrorText, chatErrorText, reasonText } from '../game/labels';
+import { budgetErrorText, chatErrorText, reasonText } from '../game/labels';
 
 // Aynı anda sadece bir pencere açık olabilir
 const PANEL = { CHAT: 'chat', SQUADS: 'squads' };
@@ -128,7 +128,9 @@ export default function DraftArena({ session, room, onFinished, onAbandoned }) {
   const players = state.players.map((p) => ({
     id: p.roomPlayerId,
     name: p.username,
-    avatar: avatarForSeat(p.seatNumber),
+    // /live'da avatarId yoksa lobiden gelen listeden al, o da yoksa koltuğa göre varsayılan
+    avatarId: p.avatarId ?? room.players?.find((rp) => rp.userId === p.userId)?.avatarId ?? null,
+    seatNumber: p.seatNumber,
     budget: p.budget,
     connected: p.connected,
     squad: state.squads[p.roomPlayerId] ?? {},

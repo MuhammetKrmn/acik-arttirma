@@ -6,7 +6,8 @@ import SettingsSheet from './SettingsSheet';
 import StatsSheet from './StatsSheet';
 import SeasonPanel from './leaderboard/SeasonPanel';
 import LeaderboardSheet from './leaderboard/LeaderboardSheet';
-import { IconArrowRight, IconMenu, IconPerson, IconTrophy } from './ui/icons';
+import { IconArrowRight, IconMenu, IconTrophy } from './ui/icons';
+import Avatar from './ui/Avatar';
 
 const isAuthError = (err) => err.code === 'TOKEN_INVALID' || err.code === 'TOKEN_REQUIRED';
 
@@ -53,11 +54,9 @@ export default function MainMenu({ session, notice, onDismissNotice, onJoined, o
         </button>
 
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-          <div className="hidden sm:flex items-center gap-2 min-w-0">
-            <div className="ui-accent-bg w-10 h-10 shrink-0 flex items-center justify-center" style={{ borderRadius: 'var(--chip-radius)' }}>
-              <IconPerson width={26} height={26} />
-            </div>
-            <span className="font-bold truncate max-w-[12rem]">{session.username}</span>
+          <div className="flex items-center gap-2 min-w-0">
+            <Avatar id={session.avatarId} size={40} />
+            <span className="hidden sm:inline font-bold truncate max-w-[12rem]">{session.username}</span>
           </div>
           <button
             type="button"
