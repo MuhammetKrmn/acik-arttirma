@@ -31,6 +31,9 @@ app:
   # İstemcinin gönderdiği seed kabul edilsin mi? Prod'da kapalı (seed bilinirse kart çekilişi
   # önceden hesaplanabilir). Sadece dev profilinde açılır.
   allow-client-seed: false
+  # Admin şifre sıfırlama anahtarı (X-Admin-Key). Render'da ADMIN_KEY ortam değişkeni. Boşsa admin uçları kapalı.
+  admin:
+    key: ${ADMIN_KEY:}
 
 management:
   endpoints:

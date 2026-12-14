@@ -127,7 +127,7 @@ class PersistenceSmokeTest {
         Card u19Cb = cardRepository
                 .findByConcept_IdAndPositionAndPenaltyCardTrue(concept.getId(), Position.CB).get(0);
 
-        User user = userRepository.save(new User("smoke_" + UUID.randomUUID().toString().substring(0, 8)));
+        User user = userRepository.save(new User("smoke_" + UUID.randomUUID().toString().substring(0, 8), "smoke"));
         Room room = roomRepository.save(new Room(concept, 1000, 42L));
         RoomPlayer player = roomPlayerRepository.save(new RoomPlayer(room, user, (short) 1, 1000));
         UserSquad squad = userSquadRepository.save(new UserSquad(player));

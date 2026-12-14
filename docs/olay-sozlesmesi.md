@@ -34,9 +34,10 @@ Mevkiler: `GK, LB, CB, RB, CDM, CM, CAM, LW, ST, RW` (CB_1 ve CB_2 ikisi de CB m
 
 | Uç | İstek | Başarılı cevap |
 | --- | --- | --- |
-| `POST /api/guests` | gövde: `{ "username": "Kursat" }` (2-20 karakter, boşluklar kırpılır). Ad tekil değil. IP başına dakikada 10 | 201 `{ "userId", "username", "playerToken" }` |
-| `GET /api/guests/me` | başlık: `X-Player-Token` | 200 `{ "userId", "username", "guest" }` (playerToken dönmez). Anahtar geçersizse 401 `TOKEN_INVALID` |
-| `PATCH /api/guests/me` | başlık: `X-Player-Token`, gövde: `{ "username": "muho" }` (2-20 karakter) | 200 `{ "userId", "username", "guest" }`. Hesap (userId, playerToken) aynı kalır |
+| `POST /api/guests` | gövde: `{ "username": "Kursat" }` (nickname, 2-20 karakter, boşluklar kırpılır). Tekil değil. IP başına dakikada 10 | 201 `AuthResponse` (bölüm 12). Misafire otomatik isim verilir (ör. `m12384278`) |
+| `GET /api/guests/me` | başlık: `X-Player-Token` | 200 `Profile` (bölüm 12). Anahtar geçersizse 401 `TOKEN_INVALID`. Aynısı: `GET /api/me` |
+| `PATCH /api/guests/me` | başlık: `X-Player-Token`, gövde: `{ "username": "muho" }` (nickname, 2-20 karakter) | 200 `Profile`. Hesap aynı kalır. Aynısı: `PATCH /api/me/nickname` |
+| `POST /api/auth/register`, `POST /api/auth/login`, `/api/me/...`, `/api/admin/...` | Hesap sistemi | Bölüm 12 |
 | `GET /api/concepts` | - | 200 oynanabilir konseptlerin `ConceptView` listesi (bölüm 10) |
 | `POST /api/rooms` | başlık: `X-Player-Token`. Gövde isteğe bağlı: `{ "conceptId": 5, "category": "DERBY", "difficulty": "HARD" }` (bölüm 10). Kullanıcı başına dakikada 5 | 201 `RoomView` (durum `LOBBY`, `privateRoom: true`, `roomCode` dolu). Bölüm 10 |
 | `GET /api/rooms` | - | 200 katılıma açık (`LOBBY`), herkese açık odaların `RoomView` listesi. Özel odalar listelenmez, `roomCode` her zaman `null` |
@@ -51,7 +52,7 @@ Mevkiler: `GK, LB, CB, RB, CDM, CM, CAM, LW, ST, RW` (CB_1 ve CB_2 ikisi de CB m
 - Misafir hesabı kalıcıdır: kimlik `userId` + `playerToken`, kullanıcı adı sadece görünen addır ve **tekil değildir** (aynı odada aynı ad olabilir).
 - İstemci `playerToken`'ı saklar (`session.js`). Açılışta `GET /api/guests/me` ile doğrular: 200 gelirse menüye geçer (gelen `username` ile oturumu günceller), 401 gelirse oturumu silip giriş ekranını gösterir.
 - "İsmini değiştir": `PATCH /api/guests/me`. Oturumdaki `username` cevaptaki değerle güncellenir.
-- v2'de aynı hesap kayıtlı hesaba dönüşecek (`guest: false`); kayıtlı kullanıcı adları tekil olacak.
+- Misafir hesabı "Hesabını kaydet" ile kayıtlı hesaba dönüşür (`guest: false`), hesap aynı kalır. Benzersiz olan `username` değil `name`'dir (bölüm 12).
 
 ### RoomView
 
@@ -112,7 +113,8 @@ Mevkiler: `GK, LB, CB, RB, CDM, CM, CAM, LW, ST, RW` (CB_1 ve CB_2 ikisi de CB m
 | 404 | `ROOM_NOT_FOUND` / `GAME_NOT_STARTED` / `CONCEPT_NOT_FOUND` | Oda yok (yanlış oda kodu dahil) / oyun başlamadı / seçilen konsept yok |
 | 409 | `ROOM_NOT_IN_LOBBY`, `ROOM_FULL`, `GAME_ALREADY_STARTED`, `GAME_NOT_FINISHED`, `CONCEPT_NOT_PLAYABLE`, `CATEGORY_NOT_PLAYABLE`, `GAME_CANCELLED` | Duruma uygun olmayan istek (`CONCEPT_NOT_PLAYABLE`: seçilen konseptin kart havuzu eksik, `CATEGORY_NOT_PLAYABLE`: seçilen türde oynanabilir konsept yok, `GAME_CANCELLED`: oyun iptal edildi, bölüm 6) |
 | 503 | `NO_PLAYABLE_CONCEPT` | Oynanabilir konsept yok |
-| 429 | `RATE_LIMITED` | Çok sık istek: misafir açma (IP başına 10/dk), oda kurma (5/dk), kodla katılma (10/dk). Biraz bekleyip tekrar denenir |
+| 429 | `RATE_LIMITED` | Çok sık istek: misafir açma (IP başına 10/dk), oda kurma (5/dk), kodla katılma (10/dk), giriş (IP ve e-posta başına 10/dk), kayıt (IP başına 5/dk), admin (IP başına 5/dk). Biraz bekleyip tekrar denenir |
+| 400 / 401 / 403 / 404 / 409 | Hesap kodları | `INVALID_NAME`, `INVALID_EMAIL`, `INVALID_PASSWORD`, `INVALID_AVATAR`, `WRONG_PASSWORD`, `INVALID_CREDENTIALS`, `NAME_TAKEN`, `EMAIL_TAKEN`, `ALREADY_REGISTERED`, `NOT_REGISTERED`, `USER_NOT_FOUND`, `ADMIN_KEY_INVALID`, `ADMIN_DISABLED` (bölüm 12) |
 
 Not: İstek gövdesi hiç yoksa veya bozuk JSON ise Spring'in standart 400 cevabı gelir (`timestamp`, `status`, `error`, `path`), `code` alanı olmaz.
 
@@ -321,3 +323,47 @@ Kurallar:
 - **WebSocket:** sadece kendi odana ve kişisel kuyruklarına abone olabilirsin, sadece `/app/...`'e gönderebilirsin (bölüm 4).
 - **İstek sınırı:** misafir açma IP başına 10/dk, oda kurma kullanıcı başına 5/dk, kodla katılma kullanıcı başına 10/dk. Aşılırsa 429 `RATE_LIMITED`. Sınırlar bellekte tutulur, sunucu yeniden başlayınca sıfırlanır. Aynı Wi-Fi'deki herkes aynı IP'yi paylaşır, o yüzden frontend kayıtlı tokenı tekrar kullanmalı, her girişte yeni misafir açmamalı.
 - **Sadece dev profilinde:** Swagger, `ws-test.html`, `POST /api/rooms/{id}/start` ve istemcinin gönderdiği `seed`. Canlıda (Render) dev profili açılmaz.
+
+## 12. Hesaplar (F9)
+
+Her hesapta iki ad var:
+- **`name` (isim):** benzersiz (büyük/küçük harf farketmez), **değişmez**. Liderlik tablosunda görünür. Misafire otomatik verilir: `m` + 8 rakam (ör. `m12384278`). E-postayla kaydolurken bir kez seçilir.
+- **`username` (nickname):** oyunda, lobide, kadrolarda görünen ad. İstendiği kadar değişir, benzersiz değil.
+
+Kimlik her iki hesap türünde de `playerToken`'dır (`X-Player-Token`). E-postayla giriş de aynı hesabın `playerToken`'ını döner, yani istemcinin geri kalanı misafirdeki gibi çalışır. Çıkış = istemci kayıtlı oturumu (token) siler. Misafir çıkış yaparsa hesabına bir daha giremez, o yüzden önce "Hesabını kaydet" uyarısı gösterilir.
+
+`AuthResponse` (misafir girişi, kayıt, giriş):
+```json
+{ "userId": 3, "name": "muho_10", "username": "Muho", "guest": false, "playerToken": "…", "mustChangePassword": false }
+```
+
+`Profile` (`GET /api/me` ve ayar uçlarının cevabı):
+```json
+{ "userId": 3, "name": "muho_10", "username": "Muho", "guest": false, "email": "muho@mail.com", "avatarId": 7, "mustChangePassword": false }
+```
+Misafirde `email` `null`. `avatarId` 1-30 (varsayılan 1). Oda ve lobi cevaplarındaki oyuncularda da `avatarId` var.
+
+| Uç | İstek | Cevap |
+| --- | --- | --- |
+| `POST /api/auth/register` | `{ "email", "password", "name", "nickname" }` (nickname yoksa isim kullanılır). IP başına 5/dk | 201 `AuthResponse`. 409 `NAME_TAKEN` / `EMAIL_TAKEN` |
+| `POST /api/auth/login` | `{ "email", "password" }`. IP ve e-posta başına 10/dk | 200 `AuthResponse`. Yanlışsa 401 `INVALID_CREDENTIALS` (e-posta mı şifre mi yanlış söylenmez) |
+| `GET /api/me` | başlık `X-Player-Token` | 200 `Profile` |
+| `PATCH /api/me/nickname` | `{ "nickname": "muho" }` | 200 `Profile` |
+| `PATCH /api/me/avatar` | `{ "avatarId": 7 }` | 200 `Profile`. 1-30 dışı 400 `INVALID_AVATAR` |
+| `POST /api/me/password` | `{ "currentPassword", "newPassword" }` | 200 `Profile`. Mevcut şifre yanlışsa 400 `WRONG_PASSWORD`, misafirse 409 `NOT_REGISTERED` |
+| `POST /api/me/register` | Misafir hesabını kaydet: `{ "email", "password", "name" }`. IP başına 5/dk | 200 `Profile` (`guest: false`). userId, playerToken, nickname, puanlar ve geçmiş aynı kalır. Zaten kayıtlıysa 409 `ALREADY_REGISTERED` |
+
+Kurallar (hepsi 400):
+- İsim: 3-20 karakter, sadece harf, rakam ve `_`. `m` + 8 rakam biçimi misafirlere ayrılmış, seçilemez. → `INVALID_NAME`
+- Nickname: 2-20 karakter. → `INVALID_USERNAME`
+- E-posta: basit biçim kontrolü, küçük harfe çevrilir. Doğrulama maili yok. → `INVALID_EMAIL`
+- Şifre: en az 8 karakter (en fazla 72). Tek yönlü (BCrypt) saklanır, kimse (admin dahil) göremez. → `INVALID_PASSWORD`
+
+### Şifremi unuttum (admin)
+
+Mail gönderilemediği için şifresini unutan kişi Muhammet'e yazar. Muhammet:
+```
+POST /api/admin/users/{isim}/reset-password
+X-Admin-Key: <Render'daki ADMIN_KEY>
+```
+Cevap: `{ "name", "tempPassword" }`. Geçici şifre kullanıcıya iletilir. Kullanıcı bununla girince `mustChangePassword: true` gelir, frontend yeni şifre ekranını açar (`POST /api/me/password`, `currentPassword` = geçici şifre). Anahtar yanlışsa 403 `ADMIN_KEY_INVALID`, `ADMIN_KEY` tanımlı değilse 404 `ADMIN_DISABLED`, misafir hesapsa 409 `NOT_REGISTERED`, isim yoksa 404 `USER_NOT_FOUND`.
