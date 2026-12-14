@@ -49,10 +49,20 @@ function applyLive(state, live, receivedAt) {
     connected: p.connected,
   }));
 
-  // /live sadece dolu slot adlarını verir. Önceden bildiğimiz kartları koru,
-  // bilmediklerimizi (ör. sayfa yenilendiyse) "?" olarak işaretle.
+  // /live her oyuncunun kadrosunu kartlarıyla verir (squad). Sayfa yenilense de kadrolar dolu gelir.
+  // squad yoksa (eski backend) sadece dolu slot adları bilinir, bilinmeyenler "?" olarak işaretlenir.
   let squads = state.squads;
   for (const p of live.players) {
+    if (Array.isArray(p.squad)) {
+      for (const s of p.squad) {
+        squads = putInSquad(squads, p.roomPlayerId, s.slot, {
+          name: s.card?.playerName ?? '?',
+          price: s.paidPrice,
+          type: s.acquisitionType,
+        });
+      }
+      continue;
+    }
     for (const slot of p.filledSlots ?? []) {
       if (!squads[p.roomPlayerId]?.[slot]) {
         squads = putInSquad(squads, p.roomPlayerId, slot, { name: '?', price: null, type: 'AUCTION' });
