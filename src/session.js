@@ -22,7 +22,7 @@ function write(key, value) {
 }
 
 /**
- * { userId, playerToken, name, username, guest, email, mustChangePassword } veya null.
+ * { userId, playerToken, name, username, guest, email, avatarId, mustChangePassword } veya null.
  * name: benzersiz isim (değişmez), username: oyunda görünen nickname. Eski oturumlarda sadece userId, username, playerToken olabilir.
  */
 export function loadSession() {
@@ -46,6 +46,8 @@ export function sessionFrom(data, prev = {}) {
     username: data.username,
     guest: data.guest ?? true,
     email: data.email !== undefined ? data.email : (prev.email ?? null),
+    // Giriş cevabında avatarId yok (sadece profilde): yoksa öncekini koru, o da yoksa varsayılan 1.
+    avatarId: data.avatarId ?? prev.avatarId ?? 1,
     mustChangePassword: Boolean(data.mustChangePassword),
   };
 }

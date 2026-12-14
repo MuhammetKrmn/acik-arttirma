@@ -1,5 +1,6 @@
 // Liderlik tablosunun bir satırı: sıra, isim (benzersiz isim, nickname değil), oyun / birincilik, puan.
 // İlk üç sıra madalya rengiyle, senin satırın vurguyla çizilir.
+import Avatar from '../ui/Avatar';
 const MEDAL = { 1: 'var(--gold)', 2: 'var(--muted)', 3: 'var(--accent)' };
 
 export default function LeaderRow({ entry, mine = false, compact = false }) {
@@ -14,6 +15,7 @@ export default function LeaderRow({ entry, mine = false, compact = false }) {
       >
         {entry.rank}
       </span>
+      <Avatar id={entry.avatarId} size={compact ? 26 : 34} round />
       <span className="flex-1 min-w-0 flex flex-col leading-tight">
         <span className="font-bold truncate">
           {entry.name}

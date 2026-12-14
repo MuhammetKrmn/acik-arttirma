@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api } from '../api';
 import { THEMES, setTheme, useTheme } from '../theme/themes';
 import { accountErrorText, isValidNickname, NICK_MAX } from '../game/accountRules';
@@ -6,23 +6,27 @@ import Sheet from './ui/Sheet';
 import InstallSection from './InstallSection';
 import ChangePasswordForm from './account/ChangePasswordForm';
 import SaveAccountForm from './account/SaveAccountForm';
-import { IconCheck, IconChevronRight, IconLogout, IconPerson } from './ui/icons';
+import AvatarPicker from './account/AvatarPicker';
+import Avatar from './ui/Avatar';
+import { avatarName } from '../game/avatars';
+import { IconCheck, IconChevronRight, IconLogout } from './ui/icons';
 
 const isAuthError = (err) => err.status === 401 || err.code === 'TOKEN_INVALID' || err.code === 'TOKEN_REQUIRED';
 
 // Ayarlar: profil (nickname), hesabı kaydet / şifre değiştir, tema ve çıkış.
-// Başarılarım ayrı pencerede açılır (onOpenStats). Avatar sonra gelecek, şimdilik "Yakında".
+// Başarılarım ayrı pencerede açılır (onOpenStats). Avatar profil kutusunun içinde seçilir.
 // onProfile(profile): sunucudan dönen Profile ile oturumu günceller.
 export default function SettingsSheet({ session, onClose, onProfile, onLogout, onOpenStats }) {
   const theme = useTheme();
   const guest = session.guest !== false;
-  // Açık olan form: 'nickname' | 'save' | 'password' | null
+  // Açık olan form: 'nickname' | 'avatar' | 'save' | 'password' | null
   const [open, setOpen] = useState(null);
   const [nick, setNick] = useState(session.username);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [done, setDone] = useState(null); // başarı yazısı
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const profileRef = useRef(null);
 
   const trimmed = nick.trim();
 
@@ -65,11 +69,17 @@ export default function SettingsSheet({ session, onClose, onProfile, onLogout, o
   return (
     <Sheet title="Ayarlar" onClose={onClose}>
       {/* Profil */}
-      <section className="ui-panel p-4 flex flex-col gap-3">
+      <section ref={profileRef} className="ui-panel p-4 flex flex-col gap-3 scroll-mt-4">
         <div className="flex items-center gap-3">
-          <div className="ui-accent-bg w-14 h-14 shrink-0 flex items-center justify-center" style={{ borderRadius: 'var(--chip-radius)' }} aria-hidden="true">
-            <IconPerson width={34} height={34} />
-          </div>
+          <button
+            type="button"
+            onClick={() => openForm(open === 'avatar' ? null : 'avatar')}
+            aria-label={`Avatarını değiştir (şu an ${avatarName(session.avatarId ?? 1)})`}
+            aria-expanded={open === 'avatar'}
+            className="ui-press shrink-0"
+          >
+            <Avatar id={session.avatarId} size={56} />
+          </button>
           <div className="flex-1 min-w-0 flex flex-col">
             <span className="font-bold text-lg truncate">{session.username}</span>
             <span className="ui-muted text-xs truncate">
@@ -109,6 +119,8 @@ export default function SettingsSheet({ session, onClose, onProfile, onLogout, o
             </div>
           </form>
         )}
+
+        {open === 'avatar' && <AvatarPicker session={session} onDone={(p) => onProfile(p)} onAuthError={onLogout} />}
 
         {done && (
           <p role="status" className="text-sm font-bold m-0 flex items-center gap-2" style={{ color: 'var(--ok)' }}>
@@ -172,13 +184,21 @@ export default function SettingsSheet({ session, onClose, onProfile, onLogout, o
           </span>
           <IconChevronRight width={20} height={20} />
         </button>
-        {/* Yakında */}
-        <button type="button" disabled className="ui-btn-alt h-14 px-4 flex items-center justify-between text-left opacity-60 cursor-not-allowed">
+        <button
+          type="button"
+          onClick={() => {
+            openForm('avatar');
+            // Seçici profil kutusunda açılır: oraya kaydır
+            profileRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+          aria-expanded={open === 'avatar'}
+          className="ui-btn-alt ui-press h-14 px-4 flex items-center justify-between text-left"
+        >
           <span className="flex flex-col">
             <span className="font-bold">Avatar seç</span>
-            <span className="ui-sub text-xs">Hazır figürler arasından</span>
+            <span className="ui-sub text-xs">30 figür: futbolcular, maskotlar, objeler</span>
           </span>
-          <span className="text-xs font-bold uppercase tracking-wider">Yakında</span>
+          <IconChevronRight width={20} height={20} />
         </button>
       </section>
 

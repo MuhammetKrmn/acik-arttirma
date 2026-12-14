@@ -1,3 +1,4 @@
+import Avatar from '../ui/Avatar';
 import { BUBBLE_MS } from '../../constants/draft';
 
 // Üstteki rakip kutusu: avatar, isim, bütçe ve kadro sayısı.
@@ -18,9 +19,7 @@ export default function OpponentChip({ player, leading, withdrawn, message }) {
         outlineOffset: leading ? '2px' : undefined,
       }}
     >
-      <span className="ui-accent-bg w-9 h-9 shrink-0 flex items-center justify-center text-xl" style={{ borderRadius: 'var(--chip-radius)' }} aria-hidden="true">
-        {player.avatar}
-      </span>
+      <Avatar id={player.avatarId} seat={player.seatNumber} size={36} />
       <span className="flex flex-col min-w-0 leading-tight">
         <span className="font-bold text-sm truncate">{player.name}</span>
         <span className="ui-muted text-xs truncate">{leading ? 'En yüksek teklif' : note}</span>

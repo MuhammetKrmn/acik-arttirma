@@ -121,6 +121,15 @@ export default function App() {
     saveSession(s);
     setSession(s);
     setScreen(s.mustChangePassword ? 'password' : 'menu');
+    // Giriş cevabında avatar yok: profili arkadan çekip oturumu tamamla.
+    api
+      .getMe(s.playerToken)
+      .then((me) => {
+        const full = sessionFrom(me, s);
+        saveSession(full);
+        setSession((cur) => (cur?.playerToken === s.playerToken ? full : cur));
+      })
+      .catch(() => {});
   };
 
   const handleLogout = useCallback(() => {
@@ -153,7 +162,11 @@ export default function App() {
     setScreen('lobby');
   };
 
-  const handleGameStarted = useCallback(() => setScreen('arena'), []);
+  // Lobideki son oyuncu listesi (avatarId'ler dahil) arenaya ve sonuç ekranına taşınır.
+  const handleGameStarted = useCallback((players) => {
+    if (players) setRoom((r) => (r ? { ...r, players } : r));
+    setScreen('arena');
+  }, []);
 
   const handleFinished = useCallback((res) => {
     setResult(res);
@@ -183,7 +196,7 @@ export default function App() {
     );
   }
   if (screen === 'result' && result) {
-    return <ResultScreen result={result} session={session} onBackToMenu={goMenu} />;
+    return <ResultScreen result={result} session={session} roomPlayers={room?.players} onBackToMenu={goMenu} />;
   }
   return (
     <MainMenu

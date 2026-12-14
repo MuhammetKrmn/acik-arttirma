@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { avatarForSeat } from '../game/labels';
+import Avatar from './ui/Avatar';
 import Sheet from './ui/Sheet';
 import Pitch from './draft/Pitch';
 
@@ -30,9 +30,7 @@ function PodiumStep({ player, isMe, height, primary }) {
           <path d="M3 8l4 3 5-7 5 7 4-3-2 11H5z" />
         </svg>
       )}
-      <span className="ui-accent-bg w-12 h-12 flex items-center justify-center text-2xl" style={{ borderRadius: 'var(--chip-radius)' }} aria-hidden="true">
-        {avatarForSeat(player.seatNumber)}
-      </span>
+      <Avatar id={player.avatarId} seat={player.seatNumber} size={48} />
       <span className="font-bold text-sm truncate max-w-full">
         {player.username}
         {isMe ? ' (sen)' : ''}
@@ -51,11 +49,16 @@ function PodiumStep({ player, isMe, height, primary }) {
 }
 
 // Oyun sonu: GameResultView (game_finished olayı veya GET /api/rooms/{id}/result). Reytingler burada ilk kez görünür.
-export default function ResultScreen({ result, session, onBackToMenu }) {
+export default function ResultScreen({ result, session, roomPlayers, onBackToMenu }) {
   const [squadsOpen, setSquadsOpen] = useState(false);
   const [tabId, setTabId] = useState(null);
 
-  const ranked = rankPlayers(result.players);
+  // Sonuçta avatarId yoksa lobiden gelen listeden tamamla
+  const withAvatars = result.players.map((p) => ({
+    ...p,
+    avatarId: p.avatarId ?? roomPlayers?.find((rp) => rp.userId === p.userId)?.avatarId ?? null,
+  }));
+  const ranked = rankPlayers(withAvatars);
   const me = ranked.find((p) => p.userId === session.userId);
   const winners = ranked.filter((p) => p.winner);
 

@@ -67,6 +67,7 @@ function applyLive(state, live, receivedAt) {
     userId: p.userId,
     seatNumber: p.seatNumber,
     username: p.username,
+    avatarId: p.avatarId ?? null,
     budget: p.budget,
     connected: p.connected,
   }));

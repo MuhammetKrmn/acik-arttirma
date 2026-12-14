@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { socketService } from '../SocketService.js';
 import useCountdown from '../hooks/useCountdown';
-import { avatarForSeat, chatErrorText } from '../game/labels';
+import { chatErrorText } from '../game/labels';
+import Avatar from './ui/Avatar';
 import { CHAT_GAP_MS, QUICK_REPLIES, levelName } from '../constants/draft';
 import { IconArrowLeft, IconArrowRight, IconCheck } from './ui/icons';
 
@@ -66,7 +67,7 @@ export default function Lobby({ session, room, onGameStarted, onLeave }) {
   const startGame = useCallback(() => {
     if (startedRef.current) return;
     startedRef.current = true;
-    onStartRef.current?.();
+    onStartRef.current?.(lobbyRef.current.players);
   }, []);
 
   // Gelen lobi durumunu ekrana uygula, değişiklikleri sistem mesajı olarak yaz.
@@ -308,9 +309,7 @@ export default function Lobby({ session, room, onGameStarted, onLeave }) {
               {seats.map((player, i) =>
                 player ? (
                   <li key={player.userId} className="ui-panel flex items-center gap-3 px-3 py-2 min-h-14">
-                    <span className="ui-accent-bg w-10 h-10 shrink-0 flex items-center justify-center text-2xl" style={{ borderRadius: 'var(--chip-radius)' }} aria-hidden="true">
-                      {avatarForSeat(player.seatNumber)}
-                    </span>
+                    <Avatar id={player.avatarId} seat={player.seatNumber} size={40} />
                     <span className="flex-1 min-w-0 flex flex-col leading-tight">
                       <span className="font-bold truncate">
                         {player.username}

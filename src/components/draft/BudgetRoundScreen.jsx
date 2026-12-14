@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import useCountdown from '../../hooks/useCountdown';
 import { BUDGET_CARD_S } from '../../constants/draft';
 import { signedMoney } from '../../game/labels';
+import Avatar from '../ui/Avatar';
 
 // Bütçe kartı turu (docs/olay-sozlesmesi.md bölüm 14). Tur açıkken ihale yok, arena yerine bu ekran görünür.
 // Önce 3 kapalı karttan biri seçilir (seç + onayla), sunucu budget_card_picked gönderince kart açılır.
@@ -141,8 +142,9 @@ export default function BudgetRoundScreen({ round, me, opponents, onPick }) {
         const pick = round.picks[p.id];
         return (
           <div key={p.id} className="flex items-center justify-between gap-3 text-sm">
-            <span className="truncate">
-              {p.avatar} {p.name}
+            <span className="flex items-center gap-2 min-w-0">
+              <Avatar id={p.avatarId} seat={p.seatNumber} size={24} round />
+              <span className="truncate">{p.name}</span>
             </span>
             {pick ? (
               <span className="flex items-baseline gap-2 shrink-0">
