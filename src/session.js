@@ -1,4 +1,4 @@
-// Misafir oturumu ve devam eden oda localStorage'da tutulur.
+// Oturum (misafir ya da kayıtlı hesap) ve devam eden oda localStorage'da tutulur.
 // Not: aynı tarayıcının sekmeleri localStorage'ı paylaşır. 3 oyuncuyla denerken
 // normal pencere, gizli pencere ve başka bir tarayıcı kullanın.
 const SESSION_KEY = 'acikArttirma.session';
@@ -21,7 +21,10 @@ function write(key, value) {
   }
 }
 
-/** { userId, username, playerToken } veya null */
+/**
+ * { userId, playerToken, name, username, guest, email, mustChangePassword } veya null.
+ * name: benzersiz isim (değişmez), username: oyunda görünen nickname. Eski oturumlarda sadece userId, username, playerToken olabilir.
+ */
 export function loadSession() {
   const raw = read(SESSION_KEY);
   if (!raw) return null;
@@ -31,6 +34,20 @@ export function loadSession() {
   } catch {
     return null;
   }
+}
+
+/** Giriş cevabından (AuthResponse) ya da profilden (Profile) oturuma geçen alanlar. playerToken korunur. */
+export function sessionFrom(data, prev = {}) {
+  return {
+    ...prev,
+    userId: data.userId,
+    playerToken: data.playerToken ?? prev.playerToken,
+    name: data.name ?? prev.name ?? null,
+    username: data.username,
+    guest: data.guest ?? true,
+    email: data.email !== undefined ? data.email : (prev.email ?? null),
+    mustChangePassword: Boolean(data.mustChangePassword),
+  };
 }
 
 export function saveSession(session) {

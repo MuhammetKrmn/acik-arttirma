@@ -9,7 +9,7 @@ const isAuthError = (err) => err.code === 'TOKEN_INVALID' || err.code === 'TOKEN
 
 // Ana menü: sol üstte liderlik, sağ üstte profil ve ayarlar, ortada üç mod.
 // Yerleşim her temada aynı, görünümü tema belirler (index.css, src/theme/themes.js).
-export default function MainMenu({ session, notice, onDismissNotice, onJoined, onLogout, onRenamed }) {
+export default function MainMenu({ session, notice, onDismissNotice, onJoined, onLogout, onProfile }) {
   const theme = useTheme();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -167,7 +167,7 @@ export default function MainMenu({ session, notice, onDismissNotice, onJoined, o
         <SettingsSheet
           session={session}
           onClose={() => setSettingsOpen(false)}
-          onRenamed={onRenamed}
+          onProfile={onProfile}
           onLogout={onLogout}
         />
       )}

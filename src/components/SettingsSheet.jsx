@@ -1,50 +1,62 @@
 import { useState } from 'react';
 import { api } from '../api';
 import { THEMES, setTheme, useTheme } from '../theme/themes';
+import { accountErrorText, isValidNickname, NICK_MAX } from '../game/accountRules';
 import Sheet from './ui/Sheet';
 import InstallSection from './InstallSection';
-import { IconCheck, IconLogout, IconPerson } from './ui/icons';
+import ChangePasswordForm from './account/ChangePasswordForm';
+import SaveAccountForm from './account/SaveAccountForm';
+import { IconCheck, IconChevronRight, IconLogout, IconPerson } from './ui/icons';
 
-const isAuthError = (err) => err.code === 'TOKEN_INVALID' || err.code === 'TOKEN_REQUIRED';
+const isAuthError = (err) => err.status === 401 || err.code === 'TOKEN_INVALID' || err.code === 'TOKEN_REQUIRED';
 
-// Ayarlar: nickname, tema ve çıkış. Avatar, Başarılarım ve Hesabını kaydet
-// backend'de hesap sistemi gelince açılacak, şimdilik "Yakında".
-export default function SettingsSheet({ session, onClose, onRenamed, onLogout }) {
+// Ayarlar: profil (nickname), hesabı kaydet / şifre değiştir, tema ve çıkış.
+// Avatar ve Başarılarım sonra gelecek, şimdilik "Yakında".
+// onProfile(profile): sunucudan dönen Profile ile oturumu günceller.
+export default function SettingsSheet({ session, onClose, onProfile, onLogout }) {
   const theme = useTheme();
-  const [editing, setEditing] = useState(false);
-  const [name, setName] = useState(session.username);
+  const guest = session.guest !== false;
+  // Açık olan form: 'nickname' | 'save' | 'password' | null
+  const [open, setOpen] = useState(null);
+  const [nick, setNick] = useState(session.username);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
+  const [done, setDone] = useState(null); // başarı yazısı
   const [confirmLogout, setConfirmLogout] = useState(false);
 
-  const trimmed = name.trim();
-  const valid = trimmed.length >= 2 && trimmed.length <= 20;
+  const trimmed = nick.trim();
 
-  const startEdit = () => {
-    setName(session.username);
+  const openForm = (id) => {
     setError(null);
-    setEditing(true);
+    setDone(null);
+    setConfirmLogout(false);
+    if (id === 'nickname') setNick(session.username);
+    setOpen(id);
   };
 
-  const saveName = async (e) => {
+  const finish = (profile, text) => {
+    onProfile(profile);
+    setOpen(null);
+    setDone(text);
+  };
+
+  const saveNickname = async (e) => {
     e.preventDefault();
-    if (!valid || saving) return;
+    if (!isValidNickname(nick) || saving) return;
     if (trimmed === session.username) {
-      setEditing(false);
+      setOpen(null);
       return;
     }
     setSaving(true);
     setError(null);
     try {
-      const me = await api.renameMe(session.playerToken, trimmed);
-      onRenamed(me.username);
-      setEditing(false);
+      finish(await api.setNickname(session.playerToken, trimmed), null);
     } catch (err) {
       if (isAuthError(err)) {
         onLogout();
         return;
       }
-      setError(err.message);
+      setError(accountErrorText(err));
     } finally {
       setSaving(false);
     }
@@ -60,48 +72,103 @@ export default function SettingsSheet({ session, onClose, onRenamed, onLogout })
           </div>
           <div className="flex-1 min-w-0 flex flex-col">
             <span className="font-bold text-lg truncate">{session.username}</span>
-            <span className="ui-muted text-xs">Misafir hesabı</span>
+            <span className="ui-muted text-xs truncate">
+              {/* Misafirin otomatik ismi (m + 8 rakam) gösterilmez, kayıtlıda @isim · e-posta */}
+              {guest ? 'Misafir hesabı' : `${session.name ? `@${session.name} · ` : ''}${session.email || 'Kayıtlı hesap'}`}
+            </span>
           </div>
-          {!editing && (
-            <button type="button" onClick={startEdit} className="ui-btn-alt ui-press px-3 h-10 text-sm font-bold">
+          {open !== 'nickname' && (
+            <button type="button" onClick={() => openForm('nickname')} className="ui-btn-alt ui-press px-3 h-10 text-sm font-bold">
               Değiştir
             </button>
           )}
         </div>
 
-        {editing && (
-          <form onSubmit={saveName} className="flex flex-col gap-2">
+        {open === 'nickname' && (
+          <form onSubmit={saveNickname} className="flex flex-col gap-2">
             <label htmlFor="nickname" className="text-sm font-bold ui-muted">
               Yeni nickname
             </label>
             <input
               id="nickname"
               autoFocus
-              maxLength={20}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
+              maxLength={NICK_MAX}
+              value={nick}
+              onChange={(e) => setNick(e.target.value)}
               className="ui-input select-text px-3 h-12 text-lg font-bold outline-none"
             />
             <p className="ui-muted text-xs">2-20 karakter. Oyunda ve lobide bu görünür, istediğin kadar değiştirebilirsin.</p>
             {error && <p role="alert" className="ui-danger text-sm font-bold">{error}</p>}
             <div className="grid grid-cols-2 gap-3">
-              <button type="button" onClick={() => setEditing(false)} className="ui-btn-alt ui-press h-11 font-bold">
+              <button type="button" onClick={() => setOpen(null)} className="ui-btn-alt ui-press h-11 font-bold">
                 Vazgeç
               </button>
-              <button type="submit" disabled={!valid || saving} className="ui-btn-primary ui-press h-11 font-bold">
+              <button type="submit" disabled={!isValidNickname(nick) || saving} className="ui-btn-primary ui-press h-11 font-bold">
                 {saving ? 'Kaydediliyor...' : 'Kaydet'}
               </button>
             </div>
           </form>
         )}
+
+        {done && (
+          <p role="status" className="text-sm font-bold m-0 flex items-center gap-2" style={{ color: 'var(--ok)' }}>
+            <IconCheck width={18} height={18} />
+            {done}
+          </p>
+        )}
       </section>
+
+      {/* Hesap: misafirse kaydet, kayıtlıysa şifre değiştir */}
+      {guest ? (
+        <section className="ui-panel p-4 flex flex-col gap-3" aria-labelledby="save-title">
+          <div className="flex flex-col gap-1">
+            <h3 id="save-title" className="ui-display text-lg m-0">
+              Hesabını kaydet
+            </h3>
+            <p className="ui-muted text-sm m-0">
+              E-posta ve şifre ekle: puanların ve geçmişin kaybolmaz, başka bir cihazdan da girebilirsin. Nickname'in aynı kalır.
+            </p>
+          </div>
+          {open === 'save' ? (
+            <SaveAccountForm
+              session={session}
+              onDone={(p) => finish(p, 'Hesabın kaydedildi. Artık e-postan ve şifrenle girebilirsin.')}
+              onCancel={() => setOpen(null)}
+              onAuthError={onLogout}
+            />
+          ) : (
+            <button type="button" onClick={() => openForm('save')} className="ui-btn-primary ui-press h-12 font-bold">
+              Hesabımı kaydet
+            </button>
+          )}
+        </section>
+      ) : open === 'password' ? (
+        <section className="ui-panel p-4 flex flex-col gap-3" aria-labelledby="pw-title">
+          <h3 id="pw-title" className="ui-display text-lg m-0">
+            Şifreyi değiştir
+          </h3>
+          <ChangePasswordForm
+            session={session}
+            onDone={(p) => finish(p, 'Şifren değiştirildi.')}
+            onCancel={() => setOpen(null)}
+            onAuthError={onLogout}
+          />
+        </section>
+      ) : (
+        <button type="button" onClick={() => openForm('password')} className="ui-btn-alt ui-press h-14 px-4 flex items-center justify-between text-left">
+          <span className="flex flex-col">
+            <span className="font-bold">Şifreyi değiştir</span>
+            <span className="ui-sub text-xs">{session.email}</span>
+          </span>
+          <IconChevronRight width={20} height={20} />
+        </button>
+      )}
 
       {/* Yakında gelecekler */}
       <section className="flex flex-col gap-2">
         {[
           ['Avatar seç', 'Hazır figürler arasından'],
           ['Başarılarım', 'Oyun geçmişin ve istatistiklerin'],
-          ['Hesabını kaydet', 'E-postayla kaydol, puanların kaybolmasın'],
         ].map(([label, sub]) => (
           <button
             key={label}
@@ -161,21 +228,34 @@ export default function SettingsSheet({ session, onClose, onRenamed, onLogout })
         })}
       </section>
 
-      {/* Çıkış: misafir hesabına bir daha girilemeyeceği için önce uyar */}
+      {/* Çıkış: misafir hesabına bir daha girilemeyeceği için önce uyar ve kaydetmeyi öner */}
       {confirmLogout ? (
         <section role="alertdialog" aria-labelledby="logout-title" className="ui-panel p-4 flex flex-col gap-3">
           <h3 id="logout-title" className="font-bold">Çıkmak istediğine emin misin?</h3>
           <p className="ui-muted text-sm">
-            Misafir hesabındasın. Çıkarsan bu hesaba ve puanlarına bir daha giremezsin. Hesap kaydetme yakında geliyor.
+            {guest
+              ? 'Misafir hesabındasın. Çıkarsan bu hesaba ve puanlarına bir daha giremezsin. Önce hesabını kaydet.'
+              : 'Tekrar girmek için e-postan ve şifren gerekecek.'}
           </p>
           <div className="grid grid-cols-2 gap-3">
-            <button type="button" onClick={() => setConfirmLogout(false)} className="ui-btn-alt ui-press h-11 font-bold">
-              Vazgeç
-            </button>
-            <button type="button" onClick={onLogout} className="ui-btn-primary ui-press h-11 font-bold">
-              Yine de çık
+            {guest ? (
+              <button type="button" onClick={() => openForm('save')} className="ui-btn-primary ui-press h-11 font-bold">
+                Hesabımı kaydet
+              </button>
+            ) : (
+              <button type="button" onClick={() => setConfirmLogout(false)} className="ui-btn-alt ui-press h-11 font-bold">
+                Vazgeç
+              </button>
+            )}
+            <button type="button" onClick={onLogout} className={`${guest ? 'ui-btn-alt' : 'ui-btn-primary'} ui-press h-11 font-bold`}>
+              {guest ? 'Yine de çık' : 'Çıkış yap'}
             </button>
           </div>
+          {guest && (
+            <button type="button" onClick={() => setConfirmLogout(false)} className="ui-muted text-sm font-bold underline self-center">
+              Vazgeç
+            </button>
+          )}
         </section>
       ) : (
         <button
