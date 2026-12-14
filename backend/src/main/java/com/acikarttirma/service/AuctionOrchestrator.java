@@ -205,7 +205,7 @@ public class AuctionOrchestrator {
                 List<LiveStateView.SquadSlot> squad = List.copyOf(
                         game.squads.getOrDefault(ps.roomPlayerId(), List.of()));
                 players.add(new LiveStateView.PlayerBudget(ps.roomPlayerId(), ps.userId(), ps.seat(),
-                        ps.username(), state.getBudget(), state.isConnected(), filled, squad));
+                        ps.username(), state.getBudget(), state.isConnected(), filled, squad, ps.avatarId()));
             }
             LiveStateView.BudgetRoundView roundView = null;
             BudgetRound round = game.activeRound;
@@ -595,7 +595,7 @@ public class AuctionOrchestrator {
                 .map(p -> new LiveStateView.PlayerBudget(p.roomPlayerId(), p.userId(), p.seatNumber(),
                         p.username(), p.remainingBudget(), false,
                         p.squad().stream().map(GameResultView.SquadEntry::slot).toList(),
-                        p.squad().stream().map(AuctionOrchestrator::squadSlotOf).toList()))
+                        p.squad().stream().map(AuctionOrchestrator::squadSlotOf).toList(), p.avatarId()))
                 .toList();
         int totalAuctions = Slot.values().length * 2;
         return new LiveStateView(true, totalAuctions, totalAuctions, null, players, result, null);

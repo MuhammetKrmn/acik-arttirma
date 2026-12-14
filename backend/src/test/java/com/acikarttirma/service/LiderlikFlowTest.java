@@ -60,7 +60,12 @@ class LiderlikFlowTest extends FlowTestSupport {
                     Integer.class, p.roomPlayerId());
             assertEquals(Scoring.pointsFor(sira), puan(p.roomPlayerId()));
             assertEquals(p.winner(), sira == 1, "kazanan 1. sırada");
+            assertEquals(sira, p.place(), "sonuçtaki sıra DB'deki ile aynı");
+            assertEquals(puan(p.roomPlayerId()), p.points());
+            assertEquals(1, p.avatarId());
         }
+        assertFalse(sonuc.privateRoom());
+        assertEquals(1, orchestrator.getState(s.room().roomId()).players().get(0).avatarId(), "/live'da avatar");
 
         for (GuestResponse g : s.guests()) {
             LeaderboardView tablo = leaderboardService.leaderboard(null, g.playerToken());
@@ -82,6 +87,9 @@ class LiderlikFlowTest extends FlowTestSupport {
         GuestResponse a = s.guests().get(0);
 
         assertNull(leaderboardService.leaderboard(null, a.playerToken()).me(), "özel oda puan vermez");
+        GameResultView sonuc = resultService.getResult(s.room().roomId());
+        assertTrue(sonuc.privateRoom());
+        assertTrue(sonuc.players().stream().allMatch(p -> p.points() == null && p.place() >= 1));
 
         PlayerStatsView stats = statsService.stats(a.playerToken());
         assertEquals(1, stats.games());

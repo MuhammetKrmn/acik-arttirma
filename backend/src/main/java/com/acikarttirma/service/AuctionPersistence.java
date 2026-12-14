@@ -82,7 +82,7 @@ public class AuctionPersistence {
                 userSquadRepository.save(new UserSquad(rp));
             }
             players.add(new GameSnapshot.PlayerSnapshot(rp.getId(), rp.getUser().getId(), rp.getSeatNumber(),
-                    rp.getUser().getUsername(), rp.getCurrentBudget()));
+                    rp.getUser().getUsername(), rp.getCurrentBudget(), rp.getUser().getAvatarId()));
         }
 
         List<GameSnapshot.ItemSnapshot> items = new ArrayList<>();

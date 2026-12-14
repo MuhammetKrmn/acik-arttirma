@@ -92,6 +92,7 @@ public class ResultService {
             scores.add(new PlayerScore(rp.getId(), squadOf(rp).getTotalRating(), rp.getCurrentBudget()));
         }
         GameResult result = Scoring.decide(scores);
+        java.util.Map<Long, Integer> places = Scoring.places(scores);
 
         List<GameResultView.PlayerResult> views = new ArrayList<>();
         for (RoomPlayer rp : players) {
@@ -102,9 +103,11 @@ public class ResultService {
                     .toList();
             views.add(new GameResultView.PlayerResult(rp.getId(), rp.getUser().getId(), rp.getSeatNumber(),
                     rp.getUser().getUsername(), squad.getTotalRating(), rp.getCurrentBudget(),
-                    squad.getTotalSpent(), result.winnerIds().contains(rp.getId()), entries));
+                    squad.getTotalSpent(), result.winnerIds().contains(rp.getId()), entries,
+                    places.get(rp.getId()), room.isPrivateRoom() ? null : Scoring.pointsFor(places.get(rp.getId())),
+                    rp.getUser().getAvatarId()));
         }
-        return new GameResultView(room.getId(), result.isDraw(), result.winnerIds(), views);
+        return new GameResultView(room.getId(), result.isDraw(), result.winnerIds(), views, room.isPrivateRoom());
     }
 
     private GameResultView.SquadEntry entry(SquadPlayer sp) {
