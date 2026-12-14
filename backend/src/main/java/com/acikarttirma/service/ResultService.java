@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Oyun sonu: kadro reytinglerini toplar, kazananı belirler (reyting, sonra kalan bütçe,
- * sonra beraberlik), odayı FINISHED yapar. Sonuç DB'den okunur, yani sunucu yeniden
+ * sonra beraberlik), her oyuncunun sırasını ve liderlik puanını yazar, odayı FINISHED yapar. Sonuç DB'den okunur, yani sunucu yeniden
  * başlasa da /result çalışır.
  */
 @Service
@@ -59,6 +59,15 @@ public class ResultService {
             squad.setTotalRating(total);
         }
         GameResultView view = buildView(room, players);
+        List<PlayerScore> scores = new ArrayList<>();
+        for (RoomPlayer rp : players) {
+            scores.add(new PlayerScore(rp.getId(), squadOf(rp).getTotalRating(), rp.getCurrentBudget()));
+        }
+        java.util.Map<Long, Integer> places = Scoring.places(scores);
+        for (RoomPlayer rp : players) {
+            int place = places.get(rp.getId());
+            rp.setPlaceAndPoints(place, Scoring.pointsFor(place));
+        }
         room.setStatus(RoomStatus.FINISHED);
         room.setFinishedAt(Instant.now());
         room.setWinnerRoomPlayer(view.draw() ? null : players.stream()

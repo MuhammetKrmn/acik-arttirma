@@ -34,6 +34,11 @@ app:
   # Admin şifre sıfırlama anahtarı (X-Admin-Key). Render'da ADMIN_KEY ortam değişkeni. Boşsa admin uçları kapalı.
   admin:
     key: ${ADMIN_KEY:}
+  # Sezon 1'in başlangıç günü (ör. 2027-01-05), Render'da SEASON_START. Boşsa sezon başlamamıştır,
+  # liderlik tablosu boş döner. Sezonlar 45 günlük.
+  season:
+    start: ${SEASON_START:}
+    length-days: 45
 
 management:
   endpoints:
