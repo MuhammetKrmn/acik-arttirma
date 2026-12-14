@@ -83,6 +83,13 @@ export const api = {
   /** Misafir hesabını kaydet. Hesap (token, puanlar, nickname) aynı kalır. */
   saveGuestAccount: (token, { email, password, name }) =>
     request('/api/me/register', { method: 'POST', token, body: { email, password, name } }),
+  // Liderlik ve Başarılarım (docs/olay-sozlesmesi.md bölüm 15)
+  /** LeaderboardView. season yoksa şu anki sezon. Token verilirse `me` (senin satırın) dolu gelir. */
+  getLeaderboard: (token, season) => request(`/api/leaderboard${season ? `?season=${season}` : ''}`, { token }),
+  /** Başlamış sezonlar, en yenisi başta: [{ season, startsAt, endsAt, current }] */
+  getSeasons: () => request('/api/leaderboard/seasons'),
+  /** Başarılarım: tüm zamanlar istatistikleri ve son 10 oyun (PlayerStatsView). */
+  getMyStats: (token) => request('/api/me/stats', { token }),
   /** Oynanabilir konseptler: [{ conceptId, conceptName, description, photoUrl, category }] (description ve photoUrl null olabilir) */
   getConcepts: () => request('/api/concepts'),
   /**

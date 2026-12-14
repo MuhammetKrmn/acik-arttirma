@@ -11,9 +11,9 @@ import { IconCheck, IconChevronRight, IconLogout, IconPerson } from './ui/icons'
 const isAuthError = (err) => err.status === 401 || err.code === 'TOKEN_INVALID' || err.code === 'TOKEN_REQUIRED';
 
 // Ayarlar: profil (nickname), hesabı kaydet / şifre değiştir, tema ve çıkış.
-// Avatar ve Başarılarım sonra gelecek, şimdilik "Yakında".
+// Başarılarım ayrı pencerede açılır (onOpenStats). Avatar sonra gelecek, şimdilik "Yakında".
 // onProfile(profile): sunucudan dönen Profile ile oturumu günceller.
-export default function SettingsSheet({ session, onClose, onProfile, onLogout }) {
+export default function SettingsSheet({ session, onClose, onProfile, onLogout, onOpenStats }) {
   const theme = useTheme();
   const guest = session.guest !== false;
   // Açık olan form: 'nickname' | 'save' | 'password' | null
@@ -164,25 +164,22 @@ export default function SettingsSheet({ session, onClose, onProfile, onLogout })
         </button>
       )}
 
-      {/* Yakında gelecekler */}
       <section className="flex flex-col gap-2">
-        {[
-          ['Avatar seç', 'Hazır figürler arasından'],
-          ['Başarılarım', 'Oyun geçmişin ve istatistiklerin'],
-        ].map(([label, sub]) => (
-          <button
-            key={label}
-            type="button"
-            disabled
-            className="ui-btn-alt h-14 px-4 flex items-center justify-between text-left opacity-60 cursor-not-allowed"
-          >
-            <span className="flex flex-col">
-              <span className="font-bold">{label}</span>
-              <span className="ui-sub text-xs">{sub}</span>
-            </span>
-            <span className="text-xs font-bold uppercase tracking-wider">Yakında</span>
-          </button>
-        ))}
+        <button type="button" onClick={onOpenStats} className="ui-btn-alt ui-press h-14 px-4 flex items-center justify-between text-left">
+          <span className="flex flex-col">
+            <span className="font-bold">Başarılarım</span>
+            <span className="ui-sub text-xs">Oyun geçmişin ve istatistiklerin</span>
+          </span>
+          <IconChevronRight width={20} height={20} />
+        </button>
+        {/* Yakında */}
+        <button type="button" disabled className="ui-btn-alt h-14 px-4 flex items-center justify-between text-left opacity-60 cursor-not-allowed">
+          <span className="flex flex-col">
+            <span className="font-bold">Avatar seç</span>
+            <span className="ui-sub text-xs">Hazır figürler arasından</span>
+          </span>
+          <span className="text-xs font-bold uppercase tracking-wider">Yakında</span>
+        </button>
       </section>
 
       <InstallSection />
