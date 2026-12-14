@@ -13,7 +13,29 @@ export const initialArenaState = {
   phase: 'waiting', // waiting | auction | tier3 | finished
   result: null, // GameResultView
   toast: null, // { id, text }
+  // Açık bütçe kartı turu (bölüm 14) ya da null. Tur bitince sıradaki ihale açılana kadar finished: true kalır
+  // (açılan kartlar ekranda görünsün diye).
+  // { round, beforeSequenceNo, minValue, maxValue, deadlineLocal, picks: { [roomPlayerId]: budget_card_picked }, finished }
+  budgetRound: null,
 };
+
+// Tur numarasına göre kart değer aralığı (budget_round_started'da da gelir; /live'da gelmediği için yedek).
+const ROUND_RANGES = { 1: [-50, 100], 2: [-50, 50] };
+
+function roundFromLive(br, prev, receivedAt) {
+  const [min, max] = ROUND_RANGES[br.round] ?? [null, null];
+  const picks = {};
+  for (const p of br.picks ?? []) picks[p.roomPlayerId] = p;
+  return {
+    round: br.round,
+    beforeSequenceNo: br.beforeSequenceNo,
+    minValue: prev?.round === br.round ? prev.minValue : min,
+    maxValue: prev?.round === br.round ? prev.maxValue : max,
+    deadlineLocal: toLocalDeadline(br, receivedAt),
+    picks,
+    finished: false,
+  };
+}
 
 function applyBudgets(players, budgets) {
   if (!budgets) return players;
@@ -99,6 +121,12 @@ function applyLive(state, live, receivedAt) {
     phase: live.finished ? 'finished' : c ? 'auction' : state.phase,
     // Backend /live'a sonucu eklediğinde (oyun bitince) doğrudan kullanılır.
     result: live.result ?? state.result,
+    // Açık tur varsa /live'dan kur. Yoksa: bitmiş turun açılan kartları ihale başlayana kadar kalsın.
+    budgetRound: live.budgetRound
+      ? roundFromLive(live.budgetRound, state.budgetRound, receivedAt)
+      : c || live.finished || !state.budgetRound?.finished
+        ? null
+        : state.budgetRound,
   };
 }
 
@@ -114,6 +142,7 @@ function applyEvent(state, event, receivedAt) {
     case 'auction_started':
       return {
         ...state,
+        budgetRound: null,
         phase: 'auction',
         total: data.totalAuctions,
         current: {
@@ -170,6 +199,38 @@ function applyEvent(state, event, receivedAt) {
         current: isCurrent(data.sequenceNo) ? { ...cur, status: 'skipped', deadlineLocal: null } : cur,
       };
 
+    case 'budget_round_started':
+      return {
+        ...state,
+        budgetRound: {
+          round: data.round,
+          beforeSequenceNo: data.beforeSequenceNo,
+          minValue: data.minValue,
+          maxValue: data.maxValue,
+          deadlineLocal: toLocalDeadline(data, receivedAt),
+          picks: {},
+          finished: false,
+        },
+      };
+
+    case 'budget_card_picked': {
+      const br = state.budgetRound;
+      return {
+        ...state,
+        players: state.players.map((p) => (p.roomPlayerId === data.roomPlayerId ? { ...p, budget: data.budget } : p)),
+        budgetRound: br && br.round === data.round ? { ...br, picks: { ...br.picks, [data.roomPlayerId]: data } } : br,
+      };
+    }
+
+    case 'budget_round_finished': {
+      const br = state.budgetRound;
+      return {
+        ...state,
+        players: applyBudgets(state.players, data.budgets),
+        budgetRound: br && br.round === data.round ? { ...br, finished: true, deadlineLocal: null } : br,
+      };
+    }
+
     case 'auctions_finished':
       return { ...state, phase: 'tier3', players: applyBudgets(state.players, data.budgets) };
 
@@ -191,7 +252,7 @@ function applyEvent(state, event, receivedAt) {
     }
 
     case 'game_finished':
-      return { ...state, phase: 'finished', result: data, current: cur ? { ...cur, deadlineLocal: null } : cur };
+      return { ...state, phase: 'finished', result: data, budgetRound: null, current: cur ? { ...cur, deadlineLocal: null } : cur };
 
     default:
       return state;

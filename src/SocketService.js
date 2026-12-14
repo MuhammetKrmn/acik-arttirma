@@ -84,6 +84,13 @@ class SocketService {
     return true;
   }
 
+  /** Bütçe kartı seç (0, 1 ya da 2). Sonuç budget_card_picked olayıyla gelir. */
+  sendBudgetCard(roomId, cardIndex) {
+    if (!this.client?.connected) return false;
+    this.client.publish({ destination: `/app/rooms/${roomId}/budget-card`, body: JSON.stringify({ cardIndex }) });
+    return true;
+  }
+
   /**
    * Sohbet: lobide { kind: 'TEXT', text }, oyunda { kind: 'QUICK', quickId } (QUICK_REPLIES sırası).
    * Mesaj ekrana burada eklenmez: sunucu chat_message olayını gönderene de yollar, ekran onu gösterir.

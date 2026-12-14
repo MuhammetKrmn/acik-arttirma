@@ -20,6 +20,15 @@ button:not(:disabled),
   animation: fade-in 0.4s ease-out both;
 }
 
+/* Bütçe kartı açılınca: kart kendi ekseninde döner */
+@keyframes card-flip {
+  from { opacity: 0; transform: perspective(600px) rotateY(90deg) scale(0.9); }
+  to { opacity: 1; transform: perspective(600px) rotateY(0) scale(1); }
+}
+.animate-card-flip {
+  animation: card-flip 0.45s ease-out both;
+}
+
 /* Konuşma balonu: açılır, bekler, silinir */
 @keyframes chat-bubble {
   0%   { opacity: 0; transform: translateY(8px) scale(0.85); }
@@ -396,7 +405,8 @@ html {
 
 @media (prefers-reduced-motion: reduce) {
   .ui-press,
-  .animate-fade-in {
+  .animate-fade-in,
+  .animate-card-flip {
     transition: none;
     animation: none;
   }
@@ -462,6 +472,13 @@ html {
   --chat-other-bg: rgba(255, 255, 255, 0.08);
   --chat-other-fg: #eafff4;
   --chat-border: 0;
+  /* Bütçe kartı: kapalı kartın arkası ve kâr / zarar renkleri */
+  --back-bg: #0c2b20;
+  --back-image: repeating-linear-gradient(45deg, rgba(198, 255, 61, 0.18) 0 8px, transparent 8px 16px);
+  --back-border: 3px solid #c6ff3d;
+  --back-mark: #c6ff3d;
+  --gain: #c6ff3d;
+  --loss: #ff6b8a;
 }
 
 [data-theme='album'] {
@@ -492,6 +509,13 @@ html {
   --chat-other-bg: #ffffff;
   --chat-other-fg: #1b1b1b;
   --chat-border: 2px solid #1b1b1b;
+  /* Bütçe kartı: kapalı kartın arkası ve kâr / zarar renkleri */
+  --back-bg: #1d4fd8;
+  --back-image: radial-gradient(rgba(255, 255, 255, 0.55) 2px, transparent 2.5px);
+  --back-border: 4px solid #1b1b1b;
+  --back-mark: #ffc21a;
+  --gain: #157a43;
+  --loss: #d42a1c;
 }
 
 [data-theme='gazete'] {
@@ -522,4 +546,11 @@ html {
   --chat-other-bg: #ffffff;
   --chat-other-fg: #111111;
   --chat-border: 1px solid #111111;
+  /* Bütçe kartı: kapalı kartın arkası ve kâr / zarar renkleri */
+  --back-bg: #111111;
+  --back-image: repeating-linear-gradient(0deg, rgba(243, 240, 232, 0.22) 0 1px, transparent 1px 6px);
+  --back-border: 2px solid #111111;
+  --back-mark: #f3f0e8;
+  --gain: #0a7a3d;
+  --loss: #c0001a;
 }
