@@ -77,4 +77,25 @@ public final class AuctionPayloads {
     public record ChatMessage(Long roomPlayerId, Long userId, String username, String kind, String text,
                               Integer quickId, long sentAtMs) {
     }
+
+    /**
+     * Bütçe kartı turu açıldı: herkesin önünde 3 kapalı kart var. beforeSequenceNo: bu tur hangi ihaleden
+     * önce açıldı. minValue/maxValue: kart değer aralığı. deadlineMs: seçim süresinin bittiği an.
+     */
+    public record BudgetRoundStarted(int round, int beforeSequenceNo, int cardCount, int minValue, int maxValue,
+                                     long deadlineMs, long serverNowMs) {
+    }
+
+    /**
+     * Bir oyuncu kartını seçti (herkese gider). value: kartın değeri, applied: bütçeye yansıyan
+     * (bütçe 0'da durduğu için farklı olabilir), budget: yeni bütçe, auto: süre dolunca sunucu seçti.
+     * cards: oyuncunun 3 kartının değerleri (seçilen cardIndex'te), açılınca hepsi görünür.
+     */
+    public record BudgetCardPicked(int round, Long roomPlayerId, int cardIndex, int value, int applied, int budget,
+                                   boolean auto, List<Integer> cards) {
+    }
+
+    /** Tur bitti (herkes seçti veya süre doldu), ihaleler devam eder. budgets: roomPlayerId -> bütçe. */
+    public record BudgetRoundFinished(int round, Map<Long, Integer> budgets) {
+    }
 }

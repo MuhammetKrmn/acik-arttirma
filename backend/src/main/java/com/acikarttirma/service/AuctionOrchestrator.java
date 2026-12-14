@@ -8,6 +8,7 @@ import com.acikarttirma.engine.Auction;
 import com.acikarttirma.engine.AuctionOutcome;
 import com.acikarttirma.engine.BidRejectReason;
 import com.acikarttirma.engine.BidResult;
+import com.acikarttirma.engine.BudgetCards;
 import com.acikarttirma.engine.PlayerState;
 import com.acikarttirma.engine.Tier3Assigner;
 import com.acikarttirma.engine.Tier3Assignment;
@@ -25,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Random;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -55,6 +57,7 @@ public class AuctionOrchestrator {
     private final AuctionTimings timings;
     private final ResultService resultService;
     private final RoomRepository roomRepository;
+    private final BudgetCardPersistence budgetCardPersistence;
     private final ScheduledExecutorService scheduler;
 
     public AuctionOrchestrator(GuestService guestService,
@@ -63,6 +66,7 @@ public class AuctionOrchestrator {
                                AuctionTimings timings,
                                ResultService resultService,
                                RoomRepository roomRepository,
+                               BudgetCardPersistence budgetCardPersistence,
                                @Qualifier("auctionScheduler") ScheduledExecutorService scheduler) {
         this.guestService = guestService;
         this.persistence = persistence;
@@ -70,6 +74,7 @@ public class AuctionOrchestrator {
         this.timings = timings;
         this.resultService = resultService;
         this.roomRepository = roomRepository;
+        this.budgetCardPersistence = budgetCardPersistence;
         this.scheduler = scheduler;
     }
 
@@ -88,6 +93,13 @@ public class AuctionOrchestrator {
         }
         GameSnapshot snapshot = persistence.beginGame(roomId, userId);
         LiveGame game = new LiveGame(snapshot);
+        if (timings.isBudgetCardsEnabled()) {
+            Random random = new Random();
+            for (BudgetCards.RoundRule rule : List.of(BudgetCards.ROUND_1, BudgetCards.ROUND_2)) {
+                game.budgetRounds.add(new BudgetRound(rule.number(), BudgetCards.pickBeforeSequence(rule, random),
+                        rule.min(), rule.max()));
+            }
+        }
         games.put(roomId, game);
 
         publisher.toRoom(roomId, AuctionEvent.of(AuctionEvent.GAME_STARTED,
@@ -195,8 +207,16 @@ public class AuctionOrchestrator {
                 players.add(new LiveStateView.PlayerBudget(ps.roomPlayerId(), ps.userId(), ps.seat(),
                         ps.username(), state.getBudget(), state.isConnected(), filled, squad));
             }
+            LiveStateView.BudgetRoundView roundView = null;
+            BudgetRound round = game.activeRound;
+            if (round != null) {
+                List<AuctionPayloads.BudgetCardPicked> picks = new ArrayList<>();
+                round.picks.forEach((rpId, pick) -> picks.add(pickedPayload(round, rpId, pick)));
+                roundView = new LiveStateView.BudgetRoundView(round.number, round.beforeSequence, round.deadlineMs,
+                        System.currentTimeMillis(), picks);
+            }
             return new LiveStateView(game.finished, game.cursor, game.items.size(), currentView, players,
-                    game.finished ? game.result : null);
+                    game.finished ? game.result : null, roundView);
         } finally {
             game.lock.unlock();
         }
@@ -284,11 +304,19 @@ public class AuctionOrchestrator {
     }
 
     private void doOpenNext(LiveGame game) {
+        if (game.activeRound != null) {
+            return; // bütçe kartı turu sürüyor, bitince ihale açılır
+        }
         if (nobodyConnected(game)) {
             game.waitingForPlayers = true; // biri dönünce onPlayerConnected ihaleyi tekrar planlar
             return;
         }
         while (game.cursor < game.items.size()) {
+            BudgetRound due = dueRound(game, game.items.get(game.cursor).sequenceNo());
+            if (due != null) {
+                startBudgetRound(game, due); // tur bitince openNext tekrar çağrılır
+                return;
+            }
             GameSnapshot.ItemSnapshot item = game.items.get(game.cursor++);
             Optional<PlayerState> opener = game.rotation.pickOpener(item.slot(), item.startingPrice());
             if (opener.isEmpty()) {
@@ -407,6 +435,124 @@ public class AuctionOrchestrator {
         }
     }
 
+    // ------------------------------------------------------------------ bütçe kartları (F12)
+
+    /**
+     * Oyuncu açık turda 3 kapalı karttan birini seçer (cardIndex 0-2). Değer bütçesine eklenir (0'ın altına
+     * düşmez), herkese budget_card_picked gider. Herkes seçince tur biter, ihaleler devam eder.
+     * Hatalar: 409 NO_ACTIVE_BUDGET_ROUND, 400 INVALID_BUDGET_CARD, 409 BUDGET_CARD_ALREADY_PICKED.
+     */
+    public void pickBudgetCard(Long roomId, Long userId, Integer cardIndex) {
+        LiveGame game = requireGame(roomId);
+        game.lock.lock();
+        try {
+            Long roomPlayerId = requirePlayer(game, userId);
+            BudgetRound round = game.activeRound;
+            if (game.stopped || round == null) {
+                throw new ApiException(HttpStatus.CONFLICT, "NO_ACTIVE_BUDGET_ROUND", "Şu an bütçe kartı turu yok");
+            }
+            if (cardIndex == null || cardIndex < 0 || cardIndex >= BudgetCards.CARD_COUNT) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_BUDGET_CARD", "Kart 0-2 arasında olmalı");
+            }
+            if (round.picks.containsKey(roomPlayerId)) {
+                throw new ApiException(HttpStatus.CONFLICT, "BUDGET_CARD_ALREADY_PICKED", "Kartını zaten seçtin");
+            }
+            applyPick(game, round, roomPlayerId, cardIndex, false);
+            if (round.picks.size() == game.players.size()) {
+                finishBudgetRound(game, round);
+            }
+        } finally {
+            game.lock.unlock();
+        }
+    }
+
+    /** Sıradaki ihaleden önce açılması gereken (henüz oynanmamış) tur. Atlanan ihaleler yüzünden <= ile bakılır. */
+    private static BudgetRound dueRound(LiveGame game, int nextSequence) {
+        for (BudgetRound round : game.budgetRounds) {
+            if (!round.done && round.beforeSequence <= nextSequence) {
+                return round;
+            }
+        }
+        return null;
+    }
+
+    /** Kilit tutulurken çağrılır: kartları dağıtır, süreyi başlatır, budget_round_started yayınlar. */
+    private void startBudgetRound(LiveGame game, BudgetRound round) {
+        Random random = new Random();
+        for (Long roomPlayerId : game.players.keySet()) {
+            round.cards.put(roomPlayerId, BudgetCards.deal(round.min, round.max, random));
+        }
+        game.activeRound = round;
+        round.deadlineMs = System.currentTimeMillis() + timings.getBudgetCardMs();
+        long version = ++game.roundVersion;
+        round.timer = scheduler.schedule(() -> onBudgetRoundTimeout(game, version),
+                timings.getBudgetCardMs(), TimeUnit.MILLISECONDS);
+        publisher.toRoom(game.roomId, AuctionEvent.of(AuctionEvent.BUDGET_ROUND_STARTED,
+                new AuctionPayloads.BudgetRoundStarted(round.number, round.beforeSequence, BudgetCards.CARD_COUNT,
+                        round.min, round.max, round.deadlineMs, System.currentTimeMillis())));
+    }
+
+    /** Süre doldu: seçmeyenlere (kopuklar dahil) rastgele kart açılır, tur biter. */
+    private void onBudgetRoundTimeout(LiveGame game, long version) {
+        game.lock.lock();
+        try {
+            BudgetRound round = game.activeRound;
+            if (game.stopped || game.finished || round == null || game.roundVersion != version) {
+                return;
+            }
+            Random random = new Random();
+            for (Long roomPlayerId : game.players.keySet()) {
+                if (!round.picks.containsKey(roomPlayerId)) {
+                    applyPick(game, round, roomPlayerId, random.nextInt(BudgetCards.CARD_COUNT), true);
+                }
+            }
+            finishBudgetRound(game, round);
+        } catch (RuntimeException e) {
+            log.error("Bütçe kartı turu bitirilemedi, oyun iptal ediliyor, oda={}", game.roomId, e);
+            cancelGame(game, CANCEL_SERVER_ERROR);
+        } finally {
+            game.lock.unlock();
+        }
+    }
+
+    /** Kilit tutulurken çağrılır. Kartı açar, bütçeye uygular, kaydeder ve herkese duyurur. */
+    private void applyPick(LiveGame game, BudgetRound round, Long roomPlayerId, int cardIndex, boolean auto) {
+        int value = round.cards.get(roomPlayerId).get(cardIndex);
+        PlayerState player = game.players.get(roomPlayerId);
+        int applied = BudgetCards.apply(player.getBudget(), value) - player.getBudget();
+        budgetCardPersistence.recordPick(roomPlayerId, round.number, value, applied, auto); // önce DB, sonra bellek
+        player.adjustBudget(value);
+        BudgetRound.Pick pick = new BudgetRound.Pick(cardIndex, value, applied, player.getBudget(), auto);
+        round.picks.put(roomPlayerId, pick);
+        publisher.toRoom(game.roomId, AuctionEvent.of(AuctionEvent.BUDGET_CARD_PICKED,
+                pickedPayload(round, roomPlayerId, pick)));
+    }
+
+    private static AuctionPayloads.BudgetCardPicked pickedPayload(BudgetRound round, Long roomPlayerId,
+                                                                   BudgetRound.Pick pick) {
+        return new AuctionPayloads.BudgetCardPicked(round.number, roomPlayerId, pick.cardIndex(), pick.value(),
+                pick.applied(), pick.budget(), pick.auto(), List.copyOf(round.cards.get(roomPlayerId)));
+    }
+
+    /** Kilit tutulurken çağrılır: tur kapanır, budget_round_finished gider, sıradaki ihale planlanır. */
+    private void finishBudgetRound(LiveGame game, BudgetRound round) {
+        round.done = true;
+        cancelRoundTimer(game);
+        game.activeRound = null;
+        publisher.toRoom(game.roomId, AuctionEvent.of(AuctionEvent.BUDGET_ROUND_FINISHED,
+                new AuctionPayloads.BudgetRoundFinished(round.number, budgets(game))));
+        scheduler.schedule(() -> openNext(game), timings.getNextDelayMs(), TimeUnit.MILLISECONDS);
+    }
+
+    private static void cancelRoundTimer(LiveGame game) {
+        game.roundVersion++;
+        BudgetRound round = game.activeRound;
+        if (round != null && round.timer != null) {
+            round.timer.cancel(false);
+            round.timer = null;
+        }
+    }
+
     /**
      * Oyunu iptal eder (kilit tutulurken çağrılır): sayaç durur, oyun bellekten silinir, oda CANCELLED
      * olur ve odaya game_cancelled yayınlanır. Bitmiş veya durdurulmuş oyuna dokunmaz.
@@ -422,6 +568,7 @@ public class AuctionOrchestrator {
             game.timer = null;
         }
         cancelAbandonTimer(game);
+        cancelRoundTimer(game);
         games.remove(game.roomId);
         try {
             persistence.markCancelled(game.roomId);
@@ -451,7 +598,7 @@ public class AuctionOrchestrator {
                         p.squad().stream().map(AuctionOrchestrator::squadSlotOf).toList()))
                 .toList();
         int totalAuctions = Slot.values().length * 2;
-        return new LiveStateView(true, totalAuctions, totalAuctions, null, players, result);
+        return new LiveStateView(true, totalAuctions, totalAuctions, null, players, result, null);
     }
 
 

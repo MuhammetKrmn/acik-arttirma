@@ -44,6 +44,13 @@ public final class PlayerState {
         filledSlots.add(slot);
     }
 
+    /** Bütçe kartı: değeri ekler, bütçe 0'ın altına düşmez. Bütçeye gerçekten yansıyan miktarı döner. */
+    public int adjustBudget(int value) {
+        int before = budget;
+        budget = BudgetCards.apply(budget, value);
+        return budget - before;
+    }
+
     public void spend(int amount) {
         if (amount < 0 || amount > budget) {
             throw new IllegalArgumentException("Geçersiz harcama: " + amount + " (bütçe " + budget + ")");
