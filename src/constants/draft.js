@@ -2,6 +2,7 @@
 // +1M kaldırıldı (son kararlar, madde 8): sadece +5M ve +10M.
 export const BID_STEPS = [5, 10];
 export const BID_WINDOW_S = 10; // süre halkası için (sunucudaki ihale süresiyle aynı)
+export const BUDGET_CARD_S = 10; // bütçe kartı seçim süresi (sunucu: auction.budget-card-ms)
 
 // Sohbet
 // Hazır mesajlar. Sıra = quickId: backend'deki ChatService.QUICK_MESSAGES ile aynı sırada olmalı.

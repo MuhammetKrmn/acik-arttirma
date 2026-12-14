@@ -41,3 +41,20 @@ const CHAT_ERRORS = {
 export function chatErrorText(code) {
   return CHAT_ERRORS[code] ?? null;
 }
+
+// Bütçe kartı hataları (/user/queue/errors). Diğer hatalar için null döner.
+const BUDGET_ERRORS = {
+  NO_ACTIVE_BUDGET_ROUND: 'Bütçe kartı turu bitti.',
+  BUDGET_CARD_ALREADY_PICKED: 'Kartını zaten seçtin.',
+  INVALID_BUDGET_CARD: 'Geçersiz kart.',
+};
+export function budgetErrorText(code) {
+  return BUDGET_ERRORS[code] ?? null;
+}
+
+/** Bütçe kartı değeri: +60M, −30M, 0M (eksi için gerçek eksi işareti). */
+export function signedMoney(value) {
+  if (value > 0) return `+${value}M`;
+  if (value < 0) return `\u2212${Math.abs(value)}M`;
+  return '0M';
+}

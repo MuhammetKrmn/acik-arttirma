@@ -3,6 +3,7 @@ import AuctionCard from './draft/AuctionCard';
 import OpponentChip from './draft/OpponentChip';
 import SquadsSheet from './draft/SquadsSheet';
 import QuickChatSheet from './draft/QuickChatSheet';
+import BudgetRoundScreen from './draft/BudgetRoundScreen';
 import { IconCheck } from './ui/icons';
 import useCountdown from '../hooks/useCountdown';
 import useChatBubbles from '../hooks/useChatBubbles';
@@ -10,7 +11,7 @@ import { BID_STEPS, BID_WINDOW_S, BUBBLE_MS, CHAT_GAP_MS, QUICK_REPLIES, levelNa
 import { api } from '../api';
 import { socketService } from '../SocketService.js';
 import { arenaReducer, initialArenaState } from '../game/arenaReducer';
-import { avatarForSeat, chatErrorText, reasonText } from '../game/labels';
+import { avatarForSeat, budgetErrorText, chatErrorText, reasonText } from '../game/labels';
 
 // Aynı anda sadece bir pencere açık olabilir
 const PANEL = { CHAT: 'chat', SQUADS: 'squads' };
@@ -97,7 +98,7 @@ export default function DraftArena({ session, room, onFinished, onAbandoned }) {
       },
       onError: (e) => {
         if (e.fatal) onAbandoned(e.message);
-        else dispatch({ type: 'toast', text: chatErrorText(e.code) ?? e.message });
+        else dispatch({ type: 'toast', text: chatErrorText(e.code) ?? budgetErrorText(e.code) ?? e.message });
       },
       onConnected: resync,
     });
@@ -200,6 +201,14 @@ export default function DraftArena({ session, room, onFinished, onAbandoned }) {
     }
   };
 
+  // Bütçe kartı: sadece sunucuya gönderilir, kart budget_card_picked gelince açılır.
+  const handleBudgetPick = (cardIndex) => {
+    if (socketService.sendBudgetCard(roomId, cardIndex)) return true;
+    dispatch({ type: 'toast', text: 'Bağlantı yok, yeniden bağlanılıyor...' });
+    return false;
+  };
+  const budgetRound = state.budgetRound;
+
   const danger = bidding && secondsLeft !== null && secondsLeft <= 3;
   const ratio = bidding && secondsLeft !== null ? Math.min(1, secondsLeft / BID_WINDOW_S) : 0;
   const myFilled = Object.keys(me.squad).length;
@@ -212,9 +221,15 @@ export default function DraftArena({ session, room, onFinished, onAbandoned }) {
         <header className="flex items-end justify-between gap-3">
           <div className="flex flex-col min-w-0 leading-tight">
             <span className="ui-muted text-xs font-bold uppercase tracking-wider truncate">{room.conceptName ?? ''}</span>
-            <h1 className="ui-display text-3xl m-0">
-              İhale {cur?.sequenceNo ?? 0}
-              <span className="ui-muted text-xl"> / {state.total}</span>
+            <h1 className={`ui-display m-0 whitespace-nowrap ${budgetRound ? 'text-2xl' : 'text-3xl'}`}>
+              {budgetRound ? (
+                'Bütçe turu'
+              ) : (
+                <>
+                  İhale {cur?.sequenceNo ?? 0}
+                  <span className="ui-muted text-xl"> / {state.total}</span>
+                </>
+              )}
             </h1>
           </div>
           <span className="ui-kicker text-xs px-2.5 py-1 shrink-0">
@@ -222,104 +237,121 @@ export default function DraftArena({ session, room, onFinished, onAbandoned }) {
           </span>
         </header>
 
-        {/* Rakipler */}
-        <div className="grid grid-cols-2 gap-3 pt-2">
-          {opponents.map((p) => (
-            <OpponentChip
-              key={p.id}
-              player={p}
-              leading={bidding && cur.leaderRoomPlayerId === p.id}
-              withdrawn={bidding && cur.withdrawn.includes(p.id)}
-              message={messages[p.id]}
-            />
-          ))}
-        </div>
-
-        {/* Kart */}
-        <div className="flex-1 min-h-[17rem] flex items-center justify-center py-2">
-          {cur ? (
-            <AuctionCard
-              key={cur.card.cardId ?? cur.sequenceNo}
-              card={cur.card}
-              tier={cur.tier}
-              status={cur.status}
-              winnerName={nameOf(cur.winnerRoomPlayerId)}
-              price={cur.price}
-            />
-          ) : (
-            <div className="flex flex-col items-center gap-3" role="status">
-              <div className="w-10 h-10 rounded-full border-4 animate-spin" style={{ borderColor: 'var(--accent)', borderTopColor: 'transparent' }} />
-              <p className="ui-display text-lg">İlk ihale birazdan başlıyor</p>
-            </div>
-          )}
-        </div>
-
-        {/* Fiyat ve süre */}
-        <div className="ui-panel flex items-center justify-between gap-3 px-4 py-3" style={danger ? { borderColor: 'var(--danger)' } : undefined}>
-          <div className="flex flex-col min-w-0">
-            <span className="ui-muted text-xs font-bold uppercase tracking-wider truncate">
-              {cur && leaderLabel ? `En yüksek teklif · ${leaderLabel}` : cur ? `Açılış · ${cur.card.startingPrice}M €` : 'Teklif'}
-            </span>
-            <span className="ui-display text-5xl leading-none" aria-live="polite" style={{ color: 'var(--title-accent)' }}>
-              {currentBid}M €
-            </span>
-          </div>
-          <div
-            role="timer"
-            aria-label={bidding ? `${secondsLeft ?? 0} saniye kaldı` : 'Süre yok'}
-            className="w-16 h-16 shrink-0 rounded-full flex items-center justify-center"
-            style={{
-              background: `conic-gradient(${danger ? 'var(--danger)' : 'var(--accent)'} 0 ${ratio * 100}%, color-mix(in srgb, var(--fg) 15%, transparent) ${ratio * 100}% 100%)`,
-            }}
-          >
-            <span
-              className={`ui-display w-[50px] h-[50px] rounded-full flex items-center justify-center text-2xl ${danger ? 'animate-pulse' : ''}`}
-              style={{ background: 'var(--bg)', color: danger ? 'var(--danger)' : 'var(--fg)', fontStyle: 'normal' }}
-            >
-              {bidding ? secondsLeft ?? '–' : '–'}
-            </span>
-          </div>
-        </div>
-
-        {/* Kendi bütçen */}
-        <div className="flex items-baseline justify-between px-1">
-          <span className="ui-muted text-sm">Bütçen · kadro {myFilled}/11</span>
-          <span className="ui-display text-2xl" style={{ fontStyle: 'normal', color: me.budget < currentBid + BID_STEPS[0] && bidding ? 'var(--danger)' : undefined }}>
-            {me.budget}M €
-          </span>
-        </div>
-
-        {/* Teklif butonları ya da durum */}
-        {statusText ? (
-          <div className="ui-panel h-16 flex items-center justify-center ui-display text-xl text-center px-3" style={{ fontStyle: 'normal' }} role="status">
-            {statusText}
-          </div>
-        ) : amIWinning ? (
-          <div className="ui-panel h-16 flex items-center justify-center gap-2 ui-display text-xl" style={{ color: 'var(--ok)', fontStyle: 'normal' }} role="status">
-            <IconCheck />
-            En yüksek teklif sende
-          </div>
+        {/* Bütçe kartı turu açıkken ihale yok: kart, fiyat ve teklif butonları yerine tur ekranı */}
+        {budgetRound ? (
+          <BudgetRoundScreen
+            key={budgetRound.round}
+            round={budgetRound}
+            me={me}
+            opponents={opponents}
+            onPick={handleBudgetPick}
+          />
         ) : (
-          <div className="grid grid-cols-2 gap-3">
-            {BID_STEPS.map((amount, i) => (
-              <button
-                key={amount}
-                type="button"
-                onClick={() => handleBid(amount)}
-                disabled={me.budget < currentBid + amount}
-                className={`${i === 0 ? 'ui-btn-primary' : 'ui-btn-accent'} ui-press ui-display h-16 text-3xl`}
-              >
-                +{amount}M
-              </button>
+          <>
+          {/* Rakipler */}
+          <div className="grid grid-cols-2 gap-3 pt-2">
+            {opponents.map((p) => (
+              <OpponentChip
+                key={p.id}
+                player={p}
+                leading={bidding && cur.leaderRoomPlayerId === p.id}
+                withdrawn={bidding && cur.withdrawn.includes(p.id)}
+                message={messages[p.id]}
+              />
             ))}
           </div>
+
+          {/* Kart */}
+          <div className="flex-1 min-h-[17rem] flex items-center justify-center py-2">
+            {cur ? (
+              <AuctionCard
+                key={cur.card.cardId ?? cur.sequenceNo}
+                card={cur.card}
+                tier={cur.tier}
+                status={cur.status}
+                winnerName={nameOf(cur.winnerRoomPlayerId)}
+                price={cur.price}
+              />
+            ) : (
+              <div className="flex flex-col items-center gap-3" role="status">
+                <div className="w-10 h-10 rounded-full border-4 animate-spin" style={{ borderColor: 'var(--accent)', borderTopColor: 'transparent' }} />
+                <p className="ui-display text-lg">İlk ihale birazdan başlıyor</p>
+              </div>
+            )}
+          </div>
+
+          {/* Fiyat ve süre */}
+          <div className="ui-panel flex items-center justify-between gap-3 px-4 py-3" style={danger ? { borderColor: 'var(--danger)' } : undefined}>
+            <div className="flex flex-col min-w-0">
+              <span className="ui-muted text-xs font-bold uppercase tracking-wider truncate">
+                {cur && leaderLabel ? `En yüksek teklif · ${leaderLabel}` : cur ? `Açılış · ${cur.card.startingPrice}M €` : 'Teklif'}
+              </span>
+              <span className="ui-display text-5xl leading-none" aria-live="polite" style={{ color: 'var(--title-accent)' }}>
+                {currentBid}M €
+              </span>
+            </div>
+            <div
+              role="timer"
+              aria-label={bidding ? `${secondsLeft ?? 0} saniye kaldı` : 'Süre yok'}
+              className="w-16 h-16 shrink-0 rounded-full flex items-center justify-center"
+              style={{
+                background: `conic-gradient(${danger ? 'var(--danger)' : 'var(--accent)'} 0 ${ratio * 100}%, color-mix(in srgb, var(--fg) 15%, transparent) ${ratio * 100}% 100%)`,
+              }}
+            >
+              <span
+                className={`ui-display w-[50px] h-[50px] rounded-full flex items-center justify-center text-2xl ${danger ? 'animate-pulse' : ''}`}
+                style={{ background: 'var(--bg)', color: danger ? 'var(--danger)' : 'var(--fg)', fontStyle: 'normal' }}
+              >
+                {bidding ? secondsLeft ?? '–' : '–'}
+              </span>
+            </div>
+          </div>
+
+          {/* Kendi bütçen */}
+          <div className="flex items-baseline justify-between px-1">
+            <span className="ui-muted text-sm">Bütçen · kadro {myFilled}/11</span>
+            <span className="ui-display text-2xl" style={{ fontStyle: 'normal', color: me.budget < currentBid + BID_STEPS[0] && bidding ? 'var(--danger)' : undefined }}>
+              {me.budget}M €
+            </span>
+          </div>
+
+          {/* Teklif butonları ya da durum */}
+          {statusText ? (
+            <div className="ui-panel h-16 flex items-center justify-center ui-display text-xl text-center px-3" style={{ fontStyle: 'normal' }} role="status">
+              {statusText}
+            </div>
+          ) : amIWinning ? (
+            <div className="ui-panel h-16 flex items-center justify-center gap-2 ui-display text-xl" style={{ color: 'var(--ok)', fontStyle: 'normal' }} role="status">
+              <IconCheck />
+              En yüksek teklif sende
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              {BID_STEPS.map((amount, i) => (
+                <button
+                  key={amount}
+                  type="button"
+                  onClick={() => handleBid(amount)}
+                  disabled={me.budget < currentBid + amount}
+                  className={`${i === 0 ? 'ui-btn-primary' : 'ui-btn-accent'} ui-press ui-display h-16 text-3xl`}
+                >
+                  +{amount}M
+                </button>
+              ))}
+            </div>
+          )}
+
+          </>
         )}
 
         {/* Alt sıra: çekil, kadrolar, hızlı mesaj */}
         <div className="flex gap-3">
-          <button type="button" onClick={handlePass} disabled={!canPass} className="ui-btn-alt ui-press ui-display flex-1 h-12 text-lg" style={{ fontStyle: 'normal' }}>
-            Çekil
-          </button>
+          {/* Bütçe turunda ihale yok, Çekil gizlenir */}
+          {!budgetRound && (
+            <button type="button" onClick={handlePass} disabled={!canPass} className="ui-btn-alt ui-press ui-display flex-1 h-12 text-lg" style={{ fontStyle: 'normal' }}>
+              Çekil
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setOpenPanel(PANEL.SQUADS)}
