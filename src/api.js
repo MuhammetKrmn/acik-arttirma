@@ -53,8 +53,15 @@ export const api = {
       return false;
     }
   },
-  /** { userId, username, playerToken } */
+  // Hesaplar (docs/olay-sozlesmesi.md bölüm 12). Giriş uçları AuthResponse döner:
+  // { userId, name, username, guest, playerToken, mustChangePassword }
+  /** Misafir girişi. name otomatik verilir (m + 8 rakam). */
   guestLogin: (username) => request('/api/guests', { method: 'POST', body: { username } }),
+  /** Yeni kayıtlı hesap. nickname boşsa isim kullanılır. 409 NAME_TAKEN / EMAIL_TAKEN. */
+  register: ({ email, password, name, nickname }) =>
+    request('/api/auth/register', { method: 'POST', body: { email, password, name, nickname: nickname || undefined } }),
+  /** E-postayla giriş. Yanlışsa 401 INVALID_CREDENTIALS. */
+  login: (email, password) => request('/api/auth/login', { method: 'POST', body: { email, password } }),
   /** Açık odaya sokar, yoksa oda kurar. RoomView döner. */
   quickJoin: (token) => request('/api/rooms/quick-join', { method: 'POST', token }),
   /** LobbyView. Token gönderilir: backend bu ucu üyelere kısıtlayacak. */
@@ -65,10 +72,17 @@ export const api = {
   getLive: (roomId, token) => request(`/api/rooms/${roomId}/live`, { token }),
   /** GameResultView (oyun bitince). Oyun bitmediyse 409 GAME_NOT_FINISHED. */
   getResult: (roomId, token) => request(`/api/rooms/${roomId}/result`, { token }),
-  /** Oturum doğrulama: { userId, username, guest }. Token geçersizse ApiError (status 401). */
-  getMe: (token) => request('/api/guests/me', { token }),
-  /** İsim değiştir (2-20 karakter): { userId, username, guest }. INVALID_USERNAME dönebilir. */
-  renameMe: (token, username) => request('/api/guests/me', { method: 'PATCH', token, body: { username } }),
+  // Aşağıdakiler Profile döner: { userId, name, username, guest, email, avatarId, mustChangePassword }
+  /** Oturum doğrulama. Token geçersizse ApiError (status 401). */
+  getMe: (token) => request('/api/me', { token }),
+  /** Nickname değiştir (2-20 karakter). INVALID_USERNAME dönebilir. */
+  setNickname: (token, nickname) => request('/api/me/nickname', { method: 'PATCH', token, body: { nickname } }),
+  /** Şifre değiştir (sadece kayıtlı hesap). WRONG_PASSWORD, INVALID_PASSWORD dönebilir. */
+  changePassword: (token, currentPassword, newPassword) =>
+    request('/api/me/password', { method: 'POST', token, body: { currentPassword, newPassword } }),
+  /** Misafir hesabını kaydet. Hesap (token, puanlar, nickname) aynı kalır. */
+  saveGuestAccount: (token, { email, password, name }) =>
+    request('/api/me/register', { method: 'POST', token, body: { email, password, name } }),
   /** Oynanabilir konseptler: [{ conceptId, conceptName, description, photoUrl, category }] (description ve photoUrl null olabilir) */
   getConcepts: () => request('/api/concepts'),
   /**

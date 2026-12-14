@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import LoginScreen from './components/LoginScreen';
+import ForcePasswordScreen from './components/ForcePasswordScreen';
 import MainMenu from './components/MainMenu';
 import Lobby from './components/Lobby';
 import DraftArena from './components/DraftArena';
 import ResultScreen from './components/ResultScreen';
 import { api } from './api';
 import { socketService } from './SocketService.js';
-import { loadActiveRoomId, loadSession, saveActiveRoomId, saveSession } from './session';
+import { loadActiveRoomId, loadSession, saveActiveRoomId, saveSession, sessionFrom } from './session';
 
-// Ekranlar: login -> menu -> lobby -> arena -> result
+// Ekranlar: login -> (password) -> menu -> lobby -> arena -> result
+// password: yönetici şifreyi sıfırladıysa yeni şifre belirlenmeden menüye geçilmez.
 // Sayfa yenilenirse devam eden oyuna (veya lobiye) geri dönülür.
 export default function App() {
   const [session, setSession] = useState(loadSession);
@@ -35,7 +37,7 @@ export default function App() {
     [goMenu],
   );
 
-  // Açılışta kayıtlı oturumu sunucuda doğrula: 200 -> menü (ad güncellenir), 401 -> giriş ekranı.
+  // Açılışta kayıtlı oturumu sunucuda doğrula: 200 -> menü (profil güncellenir), 401 -> giriş ekranı.
   useEffect(() => {
     if (screen !== 'verify' || !session) return undefined;
     let alive = true;
@@ -45,10 +47,11 @@ export default function App() {
       try {
         const me = await api.getMe(session.playerToken);
         if (!alive) return;
-        const updated = { ...session, username: me.username };
+        const updated = sessionFrom(me, session);
         saveSession(updated);
         setSession(updated);
-        setScreen(loadActiveRoomId() ? 'resume' : 'menu');
+        if (updated.mustChangePassword) setScreen('password');
+        else setScreen(loadActiveRoomId() ? 'resume' : 'menu');
       } catch (err) {
         if (!alive) return;
         if (err.status === 401) {
@@ -112,10 +115,12 @@ export default function App() {
     };
   }, [screen, session, goMenu, abandonGame]);
 
-  const handleLoggedIn = (s) => {
+  // Giriş, kayıt ya da misafir girişi: AuthResponse ile oturumu kur.
+  const handleLoggedIn = (auth) => {
+    const s = sessionFrom(auth);
     saveSession(s);
     setSession(s);
-    setScreen('menu');
+    setScreen(s.mustChangePassword ? 'password' : 'menu');
   };
 
   const handleLogout = useCallback(() => {
@@ -127,14 +132,20 @@ export default function App() {
     setScreen('login');
   }, []);
 
-  const handleRenamed = useCallback(
-    (username) => {
-      const updated = { ...session, username };
+  // Ayarlar'dan dönen Profile (nickname, hesabı kaydet, şifre) ile oturumu güncelle.
+  const handleProfile = useCallback(
+    (profile) => {
+      const updated = sessionFrom(profile, session);
       saveSession(updated);
       setSession(updated);
     },
     [session],
   );
+
+  const handlePasswordSet = (profile) => {
+    handleProfile(profile);
+    setScreen(loadActiveRoomId() ? 'resume' : 'menu');
+  };
 
   const handleJoined = (roomView) => {
     saveActiveRoomId(roomView.roomId);
@@ -151,10 +162,14 @@ export default function App() {
 
   if (!session || screen === 'login') return <LoginScreen onLoggedIn={handleLoggedIn} />;
 
+  if (screen === 'password') {
+    return <ForcePasswordScreen session={session} onDone={handlePasswordSet} onLogout={handleLogout} />;
+  }
+
   if (screen === 'resume' || screen === 'verify') {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-400 flex items-center justify-center font-bold uppercase tracking-widest text-sm">
-        Yükleniyor...
+      <div className="ui-app min-h-dvh flex items-center justify-center" role="status">
+        <p className="ui-muted font-bold uppercase tracking-widest text-sm">Yükleniyor...</p>
       </div>
     );
   }
@@ -177,7 +192,7 @@ export default function App() {
       onDismissNotice={() => setNotice(null)}
       onJoined={handleJoined}
       onLogout={handleLogout}
-      onRenamed={handleRenamed}
+      onProfile={handleProfile}
     />
   );
 }
