@@ -1,6 +1,7 @@
 package com.acikarttirma.controller;
 
 import com.acikarttirma.dto.BidMessage;
+import com.acikarttirma.dto.BudgetCardRequest;
 import com.acikarttirma.dto.ChatRequest;
 import com.acikarttirma.exception.ApiException;
 import com.acikarttirma.exception.GlobalExceptionHandler;
@@ -14,7 +15,7 @@ import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.messaging.simp.annotation.SendToUser;
 import org.springframework.stereotype.Controller;
 
-/** WebSocket (STOMP) mesajları: /app/rooms/{roomId}/bid, /withdraw ve /chat */
+/** WebSocket (STOMP) mesajları: /app/rooms/{roomId}/bid, /withdraw, /budget-card ve /chat */
 @Controller
 public class AuctionMessageController {
 
@@ -34,6 +35,12 @@ public class AuctionMessageController {
     @MessageMapping("/rooms/{roomId}/withdraw")
     public void withdraw(@DestinationVariable Long roomId, Principal principal) {
         orchestrator.withdraw(roomId, userId(principal));
+    }
+
+    /** Bütçe kartı seç: { "cardIndex": 0 } (0-2). */
+    @MessageMapping("/rooms/{roomId}/budget-card")
+    public void budgetCard(@DestinationVariable Long roomId, @Payload BudgetCardRequest message, Principal principal) {
+        orchestrator.pickBudgetCard(roomId, userId(principal), message.cardIndex());
     }
 
     /** Sohbet: lobide { "kind": "TEXT", "text": "..." }, oyunda { "kind": "QUICK", "quickId": 0 }. */

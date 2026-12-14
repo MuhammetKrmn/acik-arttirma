@@ -50,6 +50,13 @@ final class LiveGame {
     ScheduledFuture<?> abandonTimer;
     /** Eski terk sayaçlarının geç tetiklenmesini engellemek için her başlatma/iptalde artar. */
     long abandonVersion = 0;
+    /** Bütçe kartı turları (oyun başında belirlenir, boş liste = kapalı). */
+    final List<BudgetRound> budgetRounds = new ArrayList<>();
+    /** Açık bütçe kartı turu, yoksa null. Açıkken ihale açılmaz. */
+    BudgetRound activeRound;
+    /** Eski tur sayaçlarının geç tetiklenmesini engellemek için her turda artar. */
+    long roundVersion = 0;
+
     LiveGame(GameSnapshot snapshot) {
         this.roomId = snapshot.roomId();
         this.items = snapshot.items();

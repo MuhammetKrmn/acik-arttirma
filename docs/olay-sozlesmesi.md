@@ -95,10 +95,11 @@ Mevkiler: `GK, LB, CB, RB, CDM, CM, CAM, LW, ST, RW` (CB_1 ve CB_2 ikisi de CB m
           "paidPrice": 35, "acquisitionType": "AUCTION" }
       ] }
   ],
-  "result": null
+  "result": null,
+  "budgetRound": null
 }
 ```
-`current` ihale yokken (iki ihale arası) `null` olabilir. `squad`: oyuncunun şimdiye kadar aldığı kartlar (sayfayı yenileyen istemci "Kadrolar" panelini buradan doldurur). Reyting yoktur. `acquisitionType`: `AUCTION`, `TIER3_AUTO`, `U19_PENALTY`. Bellekten silinmiş bitmiş oyunda `card.cardId` `null`, `card.startingPrice` 0 olur. `filledSlots` geriye uyumluluk için duruyor. `result` oyun sürerken `null`, oyun bitince `GameResultView`. Biten oyun bellekten silinse de (10 dk sonra) `/live` çalışır: `finished: true`, `current: null` ve `result` dolu döner.
+`current` ihale yokken (iki ihale arası, bütçe kartı turunda) `null` olabilir. `budgetRound`: açık bütçe kartı turu `{ "round", "beforeSequenceNo", "deadlineMs", "serverNowMs", "picks": [budget_card_picked verisi...] }`, yoksa `null` (bölüm 14). `squad`: oyuncunun şimdiye kadar aldığı kartlar (sayfayı yenileyen istemci "Kadrolar" panelini buradan doldurur). Reyting yoktur. `acquisitionType`: `AUCTION`, `TIER3_AUTO`, `U19_PENALTY`. Bellekten silinmiş bitmiş oyunda `card.cardId` `null`, `card.startingPrice` 0 olur. `filledSlots` geriye uyumluluk için duruyor. `result` oyun sürerken `null`, oyun bitince `GameResultView`. Biten oyun bellekten silinse de (10 dk sonra) `/live` çalışır: `finished: true`, `current: null` ve `result` dolu döner.
 
 ### Hata biçimi
 
@@ -131,6 +132,7 @@ Not: İstek gövdesi hiç yoksa veya bozuk JSON ise Spring'in standart 400 cevab
 - Göndereceğin mesajlar:
   - `/app/rooms/{roomId}/bid` gövde `{ "expectedPrice": 25, "increment": 5 }`. `expectedPrice` ekranda gördüğün güncel fiyat, `increment` 5 veya 10 (başka değer `INVALID_INCREMENT` ile reddedilir).
   - `/app/rooms/{roomId}/withdraw` gövdesiz. Bu ihaleden çekilir, bir daha giremezsin. Lider çekilemez.
+  - `/app/rooms/{roomId}/budget-card` gövde `{ "cardIndex": 0 }` (0-2). Açık bütçe kartı turunda kart seçer (bölüm 14).
   - `/app/rooms/{roomId}/chat` sohbet mesajı (bölüm 13): lobide `{ "kind": "TEXT", "text": "selam" }`, oyunda `{ "kind": "QUICK", "quickId": 0 }`.
 
 ## 5. Olaylar
@@ -155,6 +157,9 @@ Her olay şu zarfla gelir: `{ "type": "...", "data": { ... } }`.
 | `player_reconnected` | `{ "roomPlayerId" }` |
 | `tier3_assigned` | `{ "entries": [ { "roomPlayerId", "slot", "type", "price", "card": CardInfo } ], "budgets": { ... } }`. `type`: `TIER3_AUTO` veya `U19_PENALTY` |
 | `game_finished` | `GameResultView` (aşağıda) |
+| `budget_round_started` | `{ "round", "beforeSequenceNo", "cardCount", "minValue", "maxValue", "deadlineMs", "serverNowMs" }`. Bütçe kartı turu açıldı (bölüm 14) |
+| `budget_card_picked` | `{ "round", "roomPlayerId", "cardIndex", "value", "applied", "budget", "auto", "cards" }`. Bir oyuncu kartını açtı (herkes görür) |
+| `budget_round_finished` | `{ "round", "budgets": { "roomPlayerId": bütçe } }`. Tur bitti, ihaleler devam eder |
 | `chat_message` | `{ "roomPlayerId", "userId", "username", "kind", "text", "quickId", "sentAtMs" }`. Sohbet mesajı (bölüm 13). Gönderen de alır |
 | `game_cancelled` | `{ "reason" }`. Oyun iptal edildi, puan verilmez. `reason`: `SERVER_ERROR` (oyun akışında sunucu hatası) veya `ABANDONED` (üç oyuncu da 2 dk bağlantısız kaldı). Frontend "oyun iptal edildi" deyip menüye döner |
 
@@ -218,6 +223,7 @@ Her olay şu zarfla gelir: `{ "type": "...", "data": { ... } }`.
 | `auction.next-delay-ms` | 3000 (ihaleler arası) |
 | `auction.bid-timeout-ms` | 10000 (son tekliften sonra kapanış) |
 | `auction.abandon-ms` | 120000 (üç oyuncu da bağlantısız kalırsa oyunun iptal edilmesine kadar. Bu sürede yeni ihale açılmaz) |
+| `auction.budget-card-ms` | 10000 (bütçe kartı seçim süresi, dolunca seçmeyenlere rastgele kart açılır) |
 | `app.cleanup.idle-guest-days` | 7 (sunucu açılışında bu kadar günden eski, hiç oynamamış misafir hesapları silinir) |
 
 ## 8. Tier 3 ve U19 kuralı
@@ -397,3 +403,25 @@ Hatalar sadece gönderene `/user/queue/errors` ile döner (`{ "code", "message" 
 - 400 `INVALID_CHAT_MESSAGE`: boş, 200 karakterden uzun, bilinmeyen `quickId` veya `kind`.
 - 409 `CHAT_TEXT_NOT_ALLOWED`, `CHAT_CLOSED`: yukarıdaki tablo.
 - 429 `CHAT_RATE_LIMITED`: oyuncu başına saniyede 1, 10 saniyede en fazla 5 mesaj.
+
+## 14. Bütçe kartları (F12)
+
+Oyunda 2 tur. Tur açıkken ihale açılmaz.
+
+| Tur | Ne zaman (herkes için aynı, oyun başında rastgele) | Kart değerleri |
+| --- | --- | --- |
+| 1 | 3., 4. veya 5. ihaleden önce | -50 ile +100 arası |
+| 2 | 9., 10. veya 11. ihaleden önce | -50 ile +50 arası |
+
+Akış:
+1. Sunucu `budget_round_started` yayınlar. Her oyuncunun önünde **kendine özel 3 kapalı kart** var: biri kesin zarar, biri kesin kâr, biri rastgele (0 da olabilir). Değerler 10'un katı ve sadece sunucuda. Kartların sırası her oyuncu için karışık.
+2. Oyuncu `SEND /app/rooms/{roomId}/budget-card` `{ "cardIndex": 0 }` (0, 1 veya 2) ile birini seçer.
+3. Sunucu herkese `budget_card_picked` yayınlar: kim (`roomPlayerId`), hangi kart (`cardIndex`), değeri (`value`), bütçeye yansıyan (`applied`), yeni bütçe (`budget`) ve oyuncunun 3 kartının hepsi (`cards`, seçilmeyenler de açılabilir).
+4. **Bütçe 0'ın altına düşmez.** Ör. 30M bütçeyle -50 çekilirse bütçe 0 olur, `value: -50`, `applied: -30`.
+5. Herkes seçince ya da **10 sn** (`deadlineMs`) dolunca tur biter. Süre dolunca seçmeyenlere (kopuklar dahil) rastgele kart açılır (`auto: true`). Sonra `budget_round_finished` gider ve sıradaki ihale açılır.
+
+Sayfayı yenileyen oyuncu `/live`'daki `budgetRound` ile turu ve kendi seçimini görür (`picks` içinde kendi `roomPlayerId`'si varsa seçmiştir).
+
+Hatalar sadece seçene `/user/queue/errors` ile döner: 409 `NO_ACTIVE_BUDGET_ROUND` (tur yok), 400 `INVALID_BUDGET_CARD` (`cardIndex` 0-2 değil), 409 `BUDGET_CARD_ALREADY_PICKED`, 403 `NOT_IN_ROOM`.
+
+Seçimler `budget_card_picks` tablosunda tutulur (V16), Başarılarım istatistikleri için.
