@@ -31,3 +31,13 @@ export const ACQUISITION_LABELS = {
 // Kadro sırası (saha dizilişi değil, liste sırası)
 export const SLOT_ORDER = ['GK', 'LB', 'CB_1', 'CB_2', 'RB', 'CDM', 'CM', 'CAM', 'LW', 'ST', 'RW'];
 export const slotLabel = (slot) => slot.replace(/_\d$/, '');
+// Sohbet hataları (/user/queue/errors). Sohbet dışı hatalar için null döner.
+const CHAT_ERRORS = {
+  CHAT_RATE_LIMITED: 'Biraz yavaş: saniyede en fazla bir mesaj.',
+  CHAT_TEXT_NOT_ALLOWED: 'Oyunda sadece hazır mesaj gönderilebilir.',
+  CHAT_CLOSED: 'Oyun bitti, sohbet kapandı.',
+  INVALID_CHAT_MESSAGE: 'Mesaj 1-200 karakter olmalı.',
+};
+export function chatErrorText(code) {
+  return CHAT_ERRORS[code] ?? null;
+}

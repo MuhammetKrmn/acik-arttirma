@@ -2,12 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { socketService } from '../SocketService.js';
 import useCountdown from '../hooks/useCountdown';
-import { avatarForSeat } from '../game/labels';
-import { levelName } from '../constants/draft';
+import { avatarForSeat, chatErrorText } from '../game/labels';
+import { CHAT_GAP_MS, QUICK_REPLIES, levelName } from '../constants/draft';
 import { IconArrowLeft, IconArrowRight, IconCheck } from './ui/icons';
 
 const ROOM_SIZE = 3;
 const COUNTDOWN_S = 30; // sunucudaki lobby.countdown-ms ile aynı (halka animasyonu için)
+const CHAT_MAX = 200; // sunucudaki sınır
+const LOG_MAX = 50; // sohbette tutulan en fazla satır
 
 function fromRoom(room) {
   return {
@@ -47,6 +49,10 @@ export default function Lobby({ session, room, onGameStarted, onLeave }) {
   const [pending, setPending] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [chatError, setChatError] = useState(null);
+  const lastChatRef = useRef({ at: 0, text: '' });
+  const logBoxRef = useRef(null);
 
   const lobbyRef = useRef(lobby);
   const startedRef = useRef(false);
@@ -94,7 +100,7 @@ export default function Lobby({ session, room, onGameStarted, onLeave }) {
     setLobby(next);
     setDeadlineLocal(view.countdownDeadlineMs ? receivedAt + (view.countdownDeadlineMs - view.serverNowMs) : null);
     if (notes.length) {
-      setLog((l) => [...l, ...notes.map((text, i) => ({ id: `${receivedAt}-${i}`, text }))].slice(-30));
+      setLog((l) => [...l, ...notes.map((text, i) => ({ id: `${receivedAt}-${i}`, text }))].slice(-LOG_MAX));
     }
     if (view.status !== 'LOBBY' && view.status !== 'SETUP') startGame();
   }, [startGame]);
@@ -114,11 +120,29 @@ export default function Lobby({ session, room, onGameStarted, onLeave }) {
       onRoomEvent: (event) => {
         if (event.type === 'lobby_updated') applyLobby(event.data, Date.now());
         else if (event.type === 'game_started') startGame();
+        else if (event.type === 'chat_message') {
+          // Kendi mesajın da bu olayla gelir: mesaj sadece burada eklenir, gönderirken değil.
+          const m = event.data;
+          if (m.userId === session.userId) lastChatRef.current.text = '';
+          const text = m.kind === 'QUICK' ? QUICK_REPLIES[m.quickId] ?? m.text : m.text;
+          setLog((l) => [...l, { id: `c-${m.sentAtMs}-${m.roomPlayerId}`, chat: true, userId: m.userId, username: m.username, text }].slice(-LOG_MAX));
+        }
       },
       onError: (e) => {
         // Sunucu bağlantıyı reddetti (ör. artık bu odada değilsin): lobide beklemenin anlamı yok.
-        if (e.fatal) onLeaveRef.current();
-        else setError(e.message);
+        if (e.fatal) {
+          onLeaveRef.current();
+          return;
+        }
+        const chatText = chatErrorText(e.code);
+        if (!chatText) {
+          setError(e.message);
+          return;
+        }
+        setChatError(chatText);
+        // Gönderilemeyen yazıyı geri koy (kutu boşsa), tekrar yazmak zorunda kalma.
+        const lost = lastChatRef.current.text;
+        if (lost) setDraft((d) => d || lost);
       },
       onConnected: refresh,
     });
@@ -127,9 +151,33 @@ export default function Lobby({ session, room, onGameStarted, onLeave }) {
       alive = false;
       socketService.setHandlers({});
     };
-  }, [roomId, session.playerToken, applyLobby, startGame]);
+  }, [roomId, session.playerToken, session.userId, applyLobby, startGame]);
 
   const me = lobby.players.find((p) => p.userId === session.userId);
+
+  // Yeni mesaj gelince (ya da hata yazısı kutuyu küçültünce) sohbeti en alta kaydır. Sadece kutunun içi, sayfa kaymaz.
+  useEffect(() => {
+    const box = logBoxRef.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [log, chatError]);
+
+  const sendChat = (e) => {
+    e.preventDefault();
+    const text = draft.trim();
+    if (!text) return;
+    const now = Date.now();
+    if (now - lastChatRef.current.at < CHAT_GAP_MS) {
+      setChatError(chatErrorText('CHAT_RATE_LIMITED'));
+      return;
+    }
+    if (!socketService.sendChat(roomId, { kind: 'TEXT', text })) {
+      setChatError('Bağlantı yok, yeniden bağlanılıyor...');
+      return;
+    }
+    lastChatRef.current = { at: now, text };
+    setChatError(null);
+    setDraft('');
+  };
 
   const toggleReady = async () => {
     if (!me || pending) return;
@@ -303,27 +351,63 @@ export default function Lobby({ session, room, onGameStarted, onLeave }) {
             )}
           </section>
 
-          {/* Sohbet: backend gelene kadar sadece oda olayları görünür */}
-          <section className="ui-panel flex flex-col gap-3 p-3 h-60 lg:h-[26rem]" aria-labelledby="chat-title">
+          {/* Sohbet: oyuncu mesajları ve oda olayları (katıldı, hazır...) aynı akışta */}
+          <section className="ui-panel flex flex-col gap-3 p-3 h-72 lg:h-[26rem]" aria-labelledby="chat-title">
             <h2 id="chat-title" className="ui-display text-base ui-muted m-0" style={{ fontStyle: 'normal' }}>
               Sohbet
             </h2>
-            <ol className="flex-1 min-h-0 flex flex-col justify-end gap-1 m-0 p-0 list-none overflow-y-auto" aria-live="polite">
-              {log.map((m) => (
-                <li key={m.id} className="ui-muted text-xs text-center">
-                  {m.text}
-                </li>
-              ))}
-            </ol>
-            <div className="flex gap-2">
+            <div ref={logBoxRef} className="flex-1 min-h-0 overflow-y-auto">
+              <ol className="min-h-full flex flex-col justify-end gap-1.5 m-0 p-0 list-none" aria-live="polite">
+                {log.map((m) => {
+                  if (!m.chat) {
+                    return (
+                      <li key={m.id} className="ui-muted text-xs text-center">
+                        {m.text}
+                      </li>
+                    );
+                  }
+                  const mine = m.userId === session.userId;
+                  return (
+                    <li
+                      key={m.id}
+                      className={`${mine ? 'ui-chat-me self-end' : 'ui-chat-other self-start'} max-w-[80%] px-2.5 py-1.5 text-sm break-words`}
+                    >
+                      {!mine && <b>{m.username}: </b>}
+                      {m.text}
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
+            {chatError && (
+              <p className="ui-danger text-xs font-bold m-0" role="alert">
+                {chatError}
+              </p>
+            )}
+            <form className="flex gap-2" onSubmit={sendChat}>
               <label htmlFor="chat-input" className="sr-only">
                 Mesaj yaz
               </label>
-              <input id="chat-input" disabled placeholder="Sohbet yakında…" className="ui-input flex-1 min-w-0 h-11 px-3 text-sm opacity-60" />
-              <button type="button" disabled aria-label="Gönder" className="ui-btn-primary w-11 h-11 flex items-center justify-center opacity-60" style={{ clipPath: 'none' }}>
+              <input
+                id="chat-input"
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                maxLength={CHAT_MAX}
+                autoComplete="off"
+                enterKeyHint="send"
+                placeholder="Mesaj yaz…"
+                className="ui-input flex-1 min-w-0 h-11 px-3 text-sm"
+              />
+              <button
+                type="submit"
+                disabled={!draft.trim()}
+                aria-label="Gönder"
+                className="ui-btn-primary ui-press w-11 h-11 flex items-center justify-center disabled:opacity-60"
+                style={{ clipPath: 'none' }}
+              >
                 <IconArrowRight width={18} height={18} />
               </button>
-            </div>
+            </form>
           </section>
         </div>
 
