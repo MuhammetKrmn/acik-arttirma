@@ -4,10 +4,12 @@ import com.acikarttirma.dto.AvatarRequest;
 import com.acikarttirma.dto.GuestProfile;
 import com.acikarttirma.dto.NicknameRequest;
 import com.acikarttirma.dto.PasswordChangeRequest;
+import com.acikarttirma.dto.PlayerStatsView;
 import com.acikarttirma.dto.UpgradeRequest;
 import com.acikarttirma.service.AccountService;
 import com.acikarttirma.service.GuestService;
 import com.acikarttirma.service.RateLimiter;
+import com.acikarttirma.service.StatsService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -30,11 +32,20 @@ public class MeController {
     private final GuestService guestService;
     private final AccountService accountService;
     private final RateLimiter rateLimiter;
+    private final StatsService statsService;
 
-    public MeController(GuestService guestService, AccountService accountService, RateLimiter rateLimiter) {
+    public MeController(GuestService guestService, AccountService accountService, RateLimiter rateLimiter,
+                        StatsService statsService) {
         this.guestService = guestService;
         this.accountService = accountService;
         this.rateLimiter = rateLimiter;
+        this.statsService = statsService;
+    }
+
+    /** Başarılarım: tüm zamanlar istatistikleri ve son 10 oyun. */
+    @GetMapping("/stats")
+    public PlayerStatsView stats(@RequestHeader(value = TOKEN_HEADER, required = false) String token) {
+        return statsService.stats(token);
     }
 
     @GetMapping

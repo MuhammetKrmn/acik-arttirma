@@ -34,6 +34,14 @@ public class RoomPlayer {
     @Column(name = "current_budget", nullable = false)
     private int currentBudget;
 
+    /** Oyun bitince sıra (1-3, beraberlikte paylaşılır). Bitmemiş oyunda null. */
+    @Column(name = "final_place")
+    private Short finalPlace;
+
+    /** Oyun bitince liderlik puanı (30 / 10 / 0). Bitmemiş oyunda null. */
+    @Column(name = "points")
+    private Short points;
+
     protected RoomPlayer() {
     }
 
@@ -50,4 +58,12 @@ public class RoomPlayer {
     public short getSeatNumber() { return seatNumber; }
     public int getCurrentBudget() { return currentBudget; }
     public void setCurrentBudget(int currentBudget) { this.currentBudget = currentBudget; }
+
+    public Short getFinalPlace() { return finalPlace; }
+    public Short getPoints() { return points; }
+
+    public void setPlaceAndPoints(int place, int points) {
+        this.finalPlace = (short) place;
+        this.points = (short) points;
+    }
 }

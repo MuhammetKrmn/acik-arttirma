@@ -425,3 +425,50 @@ Sayfayı yenileyen oyuncu `/live`'daki `budgetRound` ile turu ve kendi seçimini
 Hatalar sadece seçene `/user/queue/errors` ile döner: 409 `NO_ACTIVE_BUDGET_ROUND` (tur yok), 400 `INVALID_BUDGET_CARD` (`cardIndex` 0-2 değil), 409 `BUDGET_CARD_ALREADY_PICKED`, 403 `NOT_IN_ROOM`.
 
 Seçimler `budget_card_picks` tablosunda tutulur (V16), Başarılarım istatistikleri için.
+
+## 15. Liderlik tablosu, sezonlar, Başarılarım (F13)
+
+**Sıra ve puan:** oyun bitince her oyuncunun sırası ve puanı yazılır. Sıra: toplam reyting, eşitse kalan bütçe. İkisi de eşitse sıra paylaşılır (1, 1, 3 gibi). Puan: **1. = 30, 2. = 10, 3. = 0**. Birinciliği paylaşanların hepsi 30, ikinciliği paylaşanlar 10 alır. İptal edilen oyunlar puan vermez.
+
+**Sezon:** 45 gün. Sezon 1, Render'daki `SEASON_START` gününün (ör. `2027-01-05`) 00:00'ında (Türkiye saati) başlar, sonrakiler 45'er gün arayla. `SEASON_START` boşsa sezon başlamamıştır.
+
+### Liderlik tablosu
+
+Sadece **Rekabetçi Mod** (`privateRoom: false`) ve biten oyunlar sayılır. Özel odalar sayılmaz. Misafirler de görünür (otomatik isimleriyle).
+
+| Uç | İstek | Cevap |
+| --- | --- | --- |
+| `GET /api/leaderboard` | `?season=3` isteğe bağlı (yoksa şu anki). Başlık `X-Player-Token` isteğe bağlı: verilirse `me` dolu gelir | 200 `LeaderboardView`. Olmayan veya gelecek sezon 404 `SEASON_NOT_FOUND` |
+| `GET /api/leaderboard/seasons` | - | 200 başlamış sezonlar, en yenisi başta: `[{ "season", "startsAt", "endsAt", "current" }]`. Sezon başlamadıysa `[]` |
+
+```json
+{
+  "started": true, "season": 1, "startsAt": "2027-01-04T21:00:00Z", "endsAt": "2027-02-18T21:00:00Z",
+  "entries": [ { "rank": 1, "userId": 3, "name": "muho_10", "avatarId": 7, "points": 120, "games": 6, "wins": 3 } ],
+  "me": { "rank": 32, "userId": 9, "name": "m12384278", "avatarId": 1, "points": 40, "games": 5, "wins": 1 }
+}
+```
+- `entries`: **ilk 10**. `me`: senin satırın (ilk 10'da olsan da gelir), tablonun altında "32. sen" diye gösterilir. Bu sezon hiç Rekabetçi oynamadıysan veya token yoksa `null`.
+- Sıralama: puan, eşitse birincilik sayısı, eşitse daha az oyun. `rank` puana göre paylaşılır (aynı puan aynı sıra).
+- Tabloda `name` (benzersiz isim) görünür, nickname değil.
+- Sezon başlamadıysa: `{ "started": false, "season": null, "startsAt": null, "endsAt": null, "entries": [], "me": null }`. Frontend "Sezon yakında başlıyor" gösterir.
+
+### Başarılarım
+
+`GET /api/me/stats` (başlık `X-Player-Token`). Tüm zamanlar, sezondan bağımsız, Rekabetçi + Özel Oda (iptaller hariç):
+
+```json
+{
+  "games": 12, "firsts": 5, "seconds": 4, "thirds": 3, "winRatePercent": 42,
+  "averageRating": 812, "bestRating": 861, "averageSpent": 905,
+  "mostExpensiveTransfer": { "playerName": "...", "price": 185, "conceptName": "...", "playedAt": "..." },
+  "favoriteConcept": { "conceptName": "Süper Lig", "games": 5 },
+  "recentGames": [
+    { "roomId": 5, "finishedAt": "...", "conceptName": "...", "mode": "RANKED", "difficulty": "HARD",
+      "place": 1, "points": 30, "totalRating": 840, "totalSpent": 760 }
+  ]
+}
+```
+- `recentGames`: son 10 oyun, en yenisi başta. `mode`: `RANKED` (Rekabetçi) veya `PRIVATE` (Özel Oda). `points` sadece `RANKED`'de dolu.
+- Hiç oynamadıysa sayılar 0, `averageRating`/`bestRating`/`averageSpent`/`mostExpensiveTransfer`/`favoriteConcept` `null`, `recentGames` boş.
+- `mostExpensiveTransfer`: ihalede en pahalıya alınan oyuncu.
