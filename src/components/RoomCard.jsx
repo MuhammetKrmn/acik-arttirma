@@ -8,11 +8,11 @@ function pickRandom(list) {
   return list[Math.floor(Math.random() * list.length)];
 }
 
-// Zorluk: backend desteği gelene kadar sadece Orta seçilebilir (bkz. son kararlar, madde 6).
+// Zorluk = başlangıç bütçesi (backend Difficulty).
 const LEVELS = [
-  { id: 'EASY', name: 'Kolay', money: '1.200M €', ready: false },
-  { id: 'MEDIUM', name: 'Orta', money: '1.000M €', ready: true },
-  { id: 'HARD', name: 'Zor', money: '800M €', ready: false },
+  { id: 'EASY', name: 'Kolay', money: '1.200M €' },
+  { id: 'MEDIUM', name: 'Orta', money: '1.000M €' },
+  { id: 'HARD', name: 'Zor', money: '800M €' },
 ];
 
 function createMessage(err) {
@@ -21,6 +21,8 @@ function createMessage(err) {
       return 'Bu konsept artık yok. Başka bir konsept seç.';
     case 'CONCEPT_NOT_PLAYABLE':
       return 'Bu konseptin kart havuzu eksik. Başka bir konsept seç.';
+    case 'CATEGORY_NOT_PLAYABLE':
+      return 'Bu türde şu an oynanabilir konsept yok. Başka bir tür seç.';
     case 'NO_PLAYABLE_CONCEPT':
       return 'Şu an oynanabilir konsept yok.';
     case 'RATE_LIMITED':
@@ -60,6 +62,7 @@ function joinMessage(err) {
 // "Oda Kur" ve "Odaya Katıl" penceresi (mode: 'create' | 'join').
 // Oda Kur: konsept seç (ya da rastgele) ve özel oda kur. Odaya Katıl: 6 haneli kodla gir.
 export default function RoomCard({ session, mode, onClose, onJoined, onLogout }) {
+  const [levelId, setLevelId] = useState('MEDIUM');
   const [typeId, setTypeId] = useState('RANDOM'); // 'RANDOM' ya da katalogdaki tür
   const [pickedId, setPickedId] = useState(null); // seçilen konsept; null: bu türden rastgele
   const [code, setCode] = useState('');
@@ -79,12 +82,17 @@ export default function RoomCard({ session, mode, onClose, onJoined, onLogout })
     setPickedId(null);
   };
 
-  // Gönderilecek konsept: tamamen rastgele → null (sunucu seçer); "bu türden rastgele" → türün oynanabilir
-  // konseptlerinden biri (backend "türden rastgele"yi destekleyene kadar seçim burada yapılır).
-  const conceptIdToSend = () => {
-    if (!type) return null;
-    if (picked) return picked.conceptId;
-    return pickRandom(playable).conceptId;
+  const level = LEVELS.find((l) => l.id === levelId);
+
+  // Sunucuya gidecek seçim. Tamamen rastgele: hiçbir şey (sunucu seçer). Konsept seçildiyse: conceptId.
+  // "Bu türden rastgele": category, sunucu o türden seçer. Ama bu türdeki konseptlerin hiçbiri veritabanında
+  // bu türle kayıtlı değilse (tür girilmemiş eski konsept, adla eşlendi) sunucu bulamaz, seçim burada yapılır.
+  const roomChoice = () => {
+    const base = { difficulty: levelId };
+    if (!type) return base;
+    if (picked) return { ...base, conceptId: picked.conceptId };
+    if (playable.some((c) => c.category === type.id)) return { ...base, category: type.id };
+    return { ...base, conceptId: pickRandom(playable).conceptId };
   };
 
   // Oda Kur açılınca konseptleri çek (setState sadece cevap gelince, effect içinde senkron değil)
@@ -121,7 +129,7 @@ export default function RoomCard({ session, mode, onClose, onJoined, onLogout })
     setBusy(true);
     setError(null);
     try {
-      const room = await api.createRoom(session.playerToken, conceptIdToSend());
+      const room = await api.createRoom(session.playerToken, roomChoice());
       onJoined(room);
     } catch (err) {
       if (isAuthError(err)) {
@@ -201,19 +209,22 @@ export default function RoomCard({ session, mode, onClose, onJoined, onLogout })
         </h3>
         <div role="radiogroup" aria-labelledby="level-title" className="grid grid-cols-3 gap-2 sm:gap-3">
           {LEVELS.map((l) => {
-            const selected = l.id === 'MEDIUM';
+            const selected = l.id === levelId;
             return (
               <button
                 key={l.id}
                 type="button"
                 role="radio"
                 aria-checked={selected}
-                disabled={!l.ready}
+                onClick={() => {
+                  setError(null);
+                  setLevelId(l.id);
+                }}
                 className={`${selected ? 'ui-btn-primary' : 'ui-btn-alt'} ui-press h-16 flex flex-col items-center justify-center leading-tight`}
                 style={selected ? { clipPath: 'none' } : undefined}
               >
                 <span className="ui-display text-lg" style={{ fontStyle: 'normal' }}>{l.name}</span>
-                <span className="text-xs font-bold">{l.ready ? l.money : 'Yakında'}</span>
+                <span className="text-xs font-bold">{l.money}</span>
               </button>
             );
           })}
@@ -298,7 +309,7 @@ export default function RoomCard({ session, mode, onClose, onJoined, onLogout })
       )}
 
       <div className="flex flex-col gap-2">
-        <p className="ui-muted text-xs text-center">{summary} · Orta (1.000M €) · özel oda puan vermez</p>
+        <p className="ui-muted text-xs text-center">{summary} · {level.name} ({level.money}) · özel oda puan vermez</p>
         <button
           type="button"
           onClick={create}
