@@ -88,7 +88,7 @@ Mevkiler: `GK, LB, CB, RB, CDM, CM, CAM, LW, ST, RW` (CB_1 ve CB_2 ikisi de CB m
   },
   "players": [
     { "roomPlayerId": 11, "userId": 3, "seatNumber": 1, "username": "Kursat",
-      "budget": 940, "connected": true, "filledSlots": ["GK", "ST"],
+      "budget": 940, "connected": true, "filledSlots": ["GK", "ST"], "avatarId": 7,
       "squad": [
         { "slot": "GK", "card": { "cardId": 40, "playerName": "...", "nationality": "...", "photoUrl": "...",
                                   "club": "...", "position": "GK", "startingPrice": 30 },
@@ -189,6 +189,7 @@ Her olay şu zarfla gelir: `{ "type": "...", "data": { ... } }`.
     {
       "roomPlayerId": 11, "userId": 3, "seatNumber": 1, "username": "Kursat",
       "totalRating": 812, "remainingBudget": 140, "totalSpent": 860, "winner": true,
+      "place": 1, "points": 30, "avatarId": 7,
       "squad": [
         { "slot": "GK", "playerName": "...", "nationality": "...", "photoUrl": "...",
           "club": "...", "position": "GK", "overallRating": 84, "paidPrice": 35,
@@ -198,6 +199,8 @@ Her olay şu zarfla gelir: `{ "type": "...", "data": { ... } }`.
   ]
 }
 ```
+
+Kökte ayrıca `"privateRoom": false` var (Özel Oda'da `true`, puan verilmez). Her oyuncuda `place` (1-3, beraberlikte paylaşılır: 1, 1, 3), `points` (Rekabetçi'de 30 / 10 / 0, Özel Oda'da `null`) ve `avatarId`. Sırayı frontend hesaplamaz, `place` kullanılır.
 
 `acquisitionType`: `AUCTION`, `TIER3_AUTO`, `U19_PENALTY`. Beraberlikte `draw: true` ve `winnerRoomPlayerIds` boş olabilir. Kazanan sırası: toplam reyting, eşitse kalan bütçe, eşitse beraberlik.
 

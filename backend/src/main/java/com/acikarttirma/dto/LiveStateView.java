@@ -26,8 +26,10 @@ public record LiveStateView(
                                  int price, Long leaderRoomPlayerId, long deadlineMs, long serverNowMs) {
     }
 
+    /** avatarId: oyuncunun avatarı (1-30), oyun başladığı andaki. */
     public record PlayerBudget(Long roomPlayerId, Long userId, int seatNumber, String username,
-                               int budget, boolean connected, List<Slot> filledSlots, List<SquadSlot> squad) {
+                               int budget, boolean connected, List<Slot> filledSlots, List<SquadSlot> squad,
+                               int avatarId) {
     }
 
     /** Açık bütçe kartı turu. picks: şimdiye kadar seçenler (sayfayı yenileyen kendi seçimini buradan görür). */

@@ -8,7 +8,8 @@ import java.util.List;
 /** Oyun başlarken DB'den bir kez okunan, düz (entity olmayan) görüntü. */
 public record GameSnapshot(Long roomId, List<PlayerSnapshot> players, List<ItemSnapshot> items) {
 
-    public record PlayerSnapshot(Long roomPlayerId, Long userId, int seat, String username, int budget) {
+    public record PlayerSnapshot(Long roomPlayerId, Long userId, int seat, String username, int budget,
+                                 int avatarId) {
     }
 
     /** İhaleye çıkacak bir kart (tier 1 ve 2). sequenceNo ihale sırasıdır. */
