@@ -1,14 +1,14 @@
 // Oda Kur kataloğu (son karar). Ekranda bu türler ve altlarındaki konseptler, bu sırayla görünür.
+// Tür id'leri backend'in concepts.category değerleriyle aynı (NATIONAL, CONTINENT, DERBY, LEAGUE, OTHER, WORLD_CUP).
 // Her konsept, veritabanındaki konsepte adıyla eşlenir (match: adın hepsini içermesi gereken parçalar).
 // Veritabanında karşılığı olmayan konsept "Yakında" olarak görünür, seçilemez.
-// Listede olmayan veritabanı konseptleri Oda Kur'da gösterilmez.
-// İleride backend `conceptType` ve sabit bir kod gönderirse eşleme ona çevrilmeli.
+// Katalogda olmayan veritabanı konseptleri kendi türlerinin (category) sonunda görünür (OTHER hariç).
 
 const MAN_UTD = /manchester united|man united|man utd/;
 
 export const CONCEPT_CATALOG = [
   {
-    id: 'NATIONAL_TEAM',
+    id: 'NATIONAL',
     name: 'Milli Takım',
     concepts: [
       { name: 'Türkiye', match: [/türkiye/] },
@@ -69,21 +69,44 @@ export const CONCEPT_CATALOG = [
 
 /**
  * Katalogu veritabanındaki konseptlerle eşler.
- * Dönen her konsepte `conceptId` (yoksa null), `description` ve `available` eklenir.
+ * Dönen her konsepte `conceptId` (yoksa null), `description`, `category` (veritabanındaki tür) ve `available` eklenir.
+ * Eşleme önce aynı türdeki konseptlerde, bulamazsa (türü girilmemiş eski konsept) bütün konseptlerde adla yapılır.
  */
 export function buildCatalog(dbConcepts) {
   // Türkçe küçültme kullanılmaz: "Inter" "ınter" olurdu. Normal küçültmede İ'den kalan noktayı (U+0307) at.
-  const pool = (dbConcepts ?? []).map((c) => ({ ...c, key: (c.conceptName ?? '').toLowerCase().replace(/\u0307/g, '') }));
-  return CONCEPT_CATALOG.map((type) => ({
-    ...type,
-    concepts: type.concepts.map((c) => {
-      const hit = pool.find((p) => c.match.every((re) => re.test(p.key)));
-      return {
-        name: c.name,
-        conceptId: hit?.conceptId ?? null,
-        description: hit?.description ?? null,
-        available: Boolean(hit),
-      };
-    }),
+  const pool = (dbConcepts ?? []).map((c) => ({
+    ...c,
+    category: c.category ?? 'OTHER',
+    key: (c.conceptName ?? '').toLowerCase().replace(/\u0307/g, ''),
   }));
+  const used = new Set();
+  const take = (test) => {
+    const hit = pool.find((p) => !used.has(p.conceptId) && test(p));
+    if (hit) used.add(hit.conceptId);
+    return hit;
+  };
+  const toItem = (name, hit) => ({
+    name,
+    conceptId: hit?.conceptId ?? null,
+    description: hit?.description ?? null,
+    category: hit?.category ?? null,
+    available: Boolean(hit),
+  });
+
+  const types = CONCEPT_CATALOG.map((type) => ({ ...type, concepts: [] }));
+  // İki tur: önce türü doğru girilmiş konseptler eşlenir, sonra türü eksik olanlar adla yakalanır.
+  const hits = CONCEPT_CATALOG.map((type) => type.concepts.map((c) => take((p) => p.category === type.id && c.match.every((re) => re.test(p.key)))));
+  CONCEPT_CATALOG.forEach((type, ti) => {
+    types[ti].concepts = type.concepts.map((c, ci) => toItem(c.name, hits[ti][ci] ?? take((p) => c.match.every((re) => re.test(p.key)))));
+  });
+
+  // Katalogda olmayan konseptler (ör. Ömer'in yeni eklediği) kendi türlerinin sonuna eklenir.
+  // OTHER hariç: tür girilmemiş konseptler de OTHER görünüyor (varsayılan), onlar ve dev'in test konsepti
+  // Diğer'e düşmesin diye Diğer'de sadece katalogdakiler gösterilir.
+  for (const p of pool) {
+    if (used.has(p.conceptId) || p.category === 'OTHER') continue;
+    const type = types.find((t) => t.id === p.category);
+    if (type) type.concepts.push(toItem(p.conceptName, p));
+  }
+  return types;
 }

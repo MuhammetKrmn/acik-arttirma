@@ -69,11 +69,20 @@ export const api = {
   getMe: (token) => request('/api/guests/me', { token }),
   /** İsim değiştir (2-20 karakter): { userId, username, guest }. INVALID_USERNAME dönebilir. */
   renameMe: (token, username) => request('/api/guests/me', { method: 'PATCH', token, body: { username } }),
-  /** Oynanabilir konseptler: [{ conceptId, conceptName, description, photoUrl }] (description ve photoUrl null olabilir) */
+  /** Oynanabilir konseptler: [{ conceptId, conceptName, description, photoUrl, category }] (description ve photoUrl null olabilir) */
   getConcepts: () => request('/api/concepts'),
-  /** Özel oda kur. conceptId null/undefined ise gövde gönderilmez, konsept sunucuda rastgele seçilir. RoomView döner. */
-  createRoom: (token, conceptId) =>
-    request('/api/rooms', { method: 'POST', token, body: conceptId != null ? { conceptId } : undefined }),
+  /**
+   * Özel oda kur. RoomView döner. Bütün seçenekler isteğe bağlı, boş olanlar gönderilmez:
+   * conceptId: seçilen konsept. Yoksa category türünden, o da yoksa herhangi bir konsept sunucuda rastgele seçilir.
+   * difficulty: EASY (1200) / MEDIUM (1000) / HARD (800), yoksa MEDIUM.
+   */
+  createRoom: (token, { conceptId, category, difficulty } = {}) => {
+    const body = {};
+    if (conceptId != null) body.conceptId = conceptId;
+    else if (category) body.category = category;
+    if (difficulty) body.difficulty = difficulty;
+    return request('/api/rooms', { method: 'POST', token, body: Object.keys(body).length ? body : undefined });
+  },
   /** Oda koduyla katıl: 6 karakter, harf + rakam (ör. K7M2QX). RoomView döner. */
   joinByCode: (token, code) => request('/api/rooms/join-by-code', { method: 'POST', token, body: { code } }),
   /** Lobiden çık. 204 döner (gövdesiz). */

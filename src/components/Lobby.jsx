@@ -3,6 +3,7 @@ import { api } from '../api';
 import { socketService } from '../SocketService.js';
 import useCountdown from '../hooks/useCountdown';
 import { avatarForSeat } from '../game/labels';
+import { levelName } from '../constants/draft';
 import { IconArrowLeft, IconArrowRight, IconCheck } from './ui/icons';
 
 const ROOM_SIZE = 3;
@@ -252,7 +253,7 @@ export default function Lobby({ session, room, onGameStarted, onLeave }) {
               </button>
             </div>
             <p className="ui-muted text-sm -mt-1">
-              {lobby.privateRoom ? 'Arkadaşlarına bu kodu ilet · ' : ''}Herkes {budget}M € ile başlar
+              {lobby.privateRoom ? 'Arkadaşlarına bu kodu ilet · ' : ''}{levelName(lobby.startingBudget ?? 1000)} · Herkes {budget}M € ile başlar
             </p>
 
             <ul className="flex flex-col gap-2 m-0 p-0 list-none" aria-label="Oyuncular">
