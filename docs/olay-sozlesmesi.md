@@ -131,6 +131,7 @@ Not: İstek gövdesi hiç yoksa veya bozuk JSON ise Spring'in standart 400 cevab
 - Göndereceğin mesajlar:
   - `/app/rooms/{roomId}/bid` gövde `{ "expectedPrice": 25, "increment": 5 }`. `expectedPrice` ekranda gördüğün güncel fiyat, `increment` 5 veya 10 (başka değer `INVALID_INCREMENT` ile reddedilir).
   - `/app/rooms/{roomId}/withdraw` gövdesiz. Bu ihaleden çekilir, bir daha giremezsin. Lider çekilemez.
+  - `/app/rooms/{roomId}/chat` sohbet mesajı (bölüm 13): lobide `{ "kind": "TEXT", "text": "selam" }`, oyunda `{ "kind": "QUICK", "quickId": 0 }`.
 
 ## 5. Olaylar
 
@@ -154,6 +155,7 @@ Her olay şu zarfla gelir: `{ "type": "...", "data": { ... } }`.
 | `player_reconnected` | `{ "roomPlayerId" }` |
 | `tier3_assigned` | `{ "entries": [ { "roomPlayerId", "slot", "type", "price", "card": CardInfo } ], "budgets": { ... } }`. `type`: `TIER3_AUTO` veya `U19_PENALTY` |
 | `game_finished` | `GameResultView` (aşağıda) |
+| `chat_message` | `{ "roomPlayerId", "userId", "username", "kind", "text", "quickId", "sentAtMs" }`. Sohbet mesajı (bölüm 13). Gönderen de alır |
 | `game_cancelled` | `{ "reason" }`. Oyun iptal edildi, puan verilmez. `reason`: `SERVER_ERROR` (oyun akışında sunucu hatası) veya `ABANDONED` (üç oyuncu da 2 dk bağlantısız kaldı). Frontend "oyun iptal edildi" deyip menüye döner |
 
 ### Sana özel olaylar (`/user/queue/bids`)
@@ -367,3 +369,31 @@ POST /api/admin/users/{isim}/reset-password
 X-Admin-Key: <Render'daki ADMIN_KEY>
 ```
 Cevap: `{ "name", "tempPassword" }`. Geçici şifre kullanıcıya iletilir. Kullanıcı bununla girince `mustChangePassword: true` gelir, frontend yeni şifre ekranını açar (`POST /api/me/password`, `currentPassword` = geçici şifre). Anahtar yanlışsa 403 `ADMIN_KEY_INVALID`, `ADMIN_KEY` tanımlı değilse 404 `ADMIN_DISABLED`, misafir hesapsa 409 `NOT_REGISTERED`, isim yoksa 404 `USER_NOT_FOUND`.
+
+## 13. Sohbet (F11)
+
+Lobide ve oyunda aynı kanal: istemci `SEND /app/rooms/{roomId}/chat`, sunucu odaya (`/topic/rooms/{roomId}`) `chat_message` yayınlar. Gönderen de kendi mesajını bu olayla alır (balonu olay gelince göstermek yeterli). Mesajlar kaydedilmez: sayfayı yenileyen eski mesajları görmez.
+
+| Durum | İzin verilen |
+| --- | --- |
+| Lobi (`LOBBY`, `SETUP`) | Serbest yazı `{ "kind": "TEXT", "text": "..." }` (1-200 karakter, baştaki/sondaki boşluk kırpılır) ve hazır mesaj |
+| Oyun | Sadece hazır mesaj `{ "kind": "QUICK", "quickId": 0 }`. Serbest yazı 409 `CHAT_TEXT_NOT_ALLOWED` |
+| Oyun bitti / iptal | Hiçbiri: 409 `CHAT_CLOSED` |
+
+Hazır mesajlar (`quickId` sırası, metni sunucu belirler):
+
+| quickId | Metin |
+| --- | --- |
+| 0 | Bu oyuncu benim! 😎 |
+| 1 | Bu fiyata mı? 😅 |
+| 2 | Bütçem sağlam 💪 |
+| 3 | Güzel hamle 👏 |
+| 4 | Süre daralıyor ⏳ |
+
+Frontend'deki `QUICK_REPLIES` (`src/constants/draft.js`) bu sırayla aynı olmalı. Liste değişecekse iki tarafta birlikte değiştirilir.
+
+Hatalar sadece gönderene `/user/queue/errors` ile döner (`{ "code", "message" }`):
+- 403 `NOT_IN_ROOM`: odanın oyuncusu değilsin.
+- 400 `INVALID_CHAT_MESSAGE`: boş, 200 karakterden uzun, bilinmeyen `quickId` veya `kind`.
+- 409 `CHAT_TEXT_NOT_ALLOWED`, `CHAT_CLOSED`: yukarıdaki tablo.
+- 429 `CHAT_RATE_LIMITED`: oyuncu başına saniyede 1, 10 saniyede en fazla 5 mesaj.
