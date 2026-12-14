@@ -311,7 +311,7 @@ public class RoomService {
         List<RoomView.PlayerView> players = roomPlayerRepository.findByRoom_IdOrderBySeatNumber(room.getId())
                 .stream()
                 .map(p -> new RoomView.PlayerView(p.getId(), p.getUser().getId(), p.getSeatNumber(),
-                        p.getUser().getUsername(), p.getCurrentBudget()))
+                        p.getUser().getUsername(), p.getCurrentBudget(), p.getUser().getAvatarId()))
                 .toList();
         return new RoomView(room.getId(), withCode ? room.getRoomCode() : null, room.getStatus(),
                 room.getConcept().getConceptName(), room.getStartingBudget(),

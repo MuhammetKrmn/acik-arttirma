@@ -28,6 +28,6 @@ public record LobbyView(
      * (bağlıysa null). Kalan süre = disconnectDeadlineMs - serverNowMs.
      */
     public record LobbyPlayer(Long roomPlayerId, Long userId, int seatNumber, String username, boolean ready,
-                              boolean connected, Long disconnectDeadlineMs) {
+                              boolean connected, Long disconnectDeadlineMs, int avatarId) {
     }
 }

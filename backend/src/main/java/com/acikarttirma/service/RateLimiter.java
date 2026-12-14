@@ -20,6 +20,10 @@ public class RateLimiter {
     private static final int GUEST_CREATE_PER_IP = 10;
     private static final int ROOM_CREATE_PER_USER = 5;
     private static final int JOIN_BY_CODE_PER_USER = 10;
+    private static final int LOGIN_PER_IP = 10;
+    private static final int LOGIN_PER_EMAIL = 10;
+    private static final int REGISTER_PER_IP = 5;
+    private static final int ADMIN_PER_IP = 5;
     /** Bu kadar anahtar birikirse süresi dolanlar temizlenir (bellek şişmesin). */
     private static final int MAX_KEYS = 10_000;
 
@@ -42,6 +46,24 @@ public class RateLimiter {
         if (token != null) {
             check("code:" + token, JOIN_BY_CODE_PER_USER, MINUTE);
         }
+    }
+
+    /** POST /api/auth/login: IP ve e-posta başına dakikada 10 deneme (şifre tahminine karşı). */
+    public void login(HttpServletRequest request, String email) {
+        check("login-ip:" + clientIp(request), LOGIN_PER_IP, MINUTE);
+        if (email != null && !email.isBlank()) {
+            check("login-email:" + email.trim().toLowerCase(java.util.Locale.ROOT), LOGIN_PER_EMAIL, MINUTE);
+        }
+    }
+
+    /** POST /api/auth/register ve misafiri kaydetme: IP başına dakikada 5. */
+    public void register(HttpServletRequest request) {
+        check("register:" + clientIp(request), REGISTER_PER_IP, MINUTE);
+    }
+
+    /** Admin uçları: IP başına dakikada 5 (anahtar tahminine karşı). */
+    public void admin(HttpServletRequest request) {
+        check("admin:" + clientIp(request), ADMIN_PER_IP, MINUTE);
     }
 
     void check(String key, int limit, Duration period) {

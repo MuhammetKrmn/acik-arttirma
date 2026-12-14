@@ -526,7 +526,7 @@ public class LobbyService {
                 .map(p -> new LobbyView.LobbyPlayer(p.roomPlayerId(), p.userId(), p.seatNumber(), p.username(),
                         state.readyUserIds.contains(p.userId()),
                         !state.offlineUntil.containsKey(p.userId()),
-                        state.offlineUntil.get(p.userId())))
+                        state.offlineUntil.get(p.userId()), p.avatarId()))
                 .toList();
         return new LobbyView(room.roomId(), room.roomCode(), room.status(), room.conceptName(), room.startingBudget(),
                 room.difficulty(),

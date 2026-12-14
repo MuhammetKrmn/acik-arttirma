@@ -5,20 +5,20 @@ import com.acikarttirma.dto.GuestResponse;
 import com.acikarttirma.exception.ApiException;
 import com.acikarttirma.model.User;
 import com.acikarttirma.repository.UserRepository;
+import java.security.SecureRandom;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Kalıcı misafir hesabı. Kimlik player_token ile belirlenir; kullanıcı adı sadece
- * görünen addır ve tekil değildir (V9). İstemci anahtarı saklar, ertesi gün aynı
- * hesapla devam eder. v2'de aynı satır kayıtlı hesaba dönüşecek (is_guest = false).
+ * Misafir hesabı ve oturum. Kimlik player_token ile belirlenir (misafirde de kayıtlı hesapta da).
+ * Misafirin ismi (name) otomatik verilir: "m" + 8 rakam, benzersiz, değişmez. Görünen ad (username,
+ * nickname) istendiği kadar değişir ve benzersiz değildir. Kayıt, giriş ve ayarlar AccountService'te.
  */
 @Service
 public class GuestService {
 
-    static final int NAME_MIN = 2;
-    static final int NAME_MAX = 20;
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final UserRepository userRepository;
 
@@ -26,11 +26,11 @@ public class GuestService {
         this.userRepository = userRepository;
     }
 
-    /** Yeni misafir hesabı açar. Aynı ad başka hesaplarda da olabilir. */
+    /** Yeni misafir hesabı açar. Aynı nickname başka hesaplarda da olabilir. */
     @Transactional
-    public GuestResponse login(String username) {
-        User user = userRepository.save(new User(normalize(username)));
-        return new GuestResponse(user.getId(), user.getUsername(), user.getPlayerToken());
+    public GuestResponse login(String nickname) {
+        User user = userRepository.save(new User(newGuestName(), AccountRules.nickname(nickname)));
+        return toResponse(user);
     }
 
     /** Anahtarın sahibini döner (istemci açılışta oturumunu doğrular). */
@@ -39,11 +39,11 @@ public class GuestService {
         return toProfile(authenticate(token));
     }
 
-    /** Görünen adı değiştirir. Hesap (userId, playerToken) aynı kalır. */
+    /** Nickname'i değiştirir. Hesap (userId, name, playerToken) aynı kalır. */
     @Transactional
-    public GuestProfile rename(String token, String username) {
+    public GuestProfile rename(String token, String nickname) {
         User user = authenticate(token);
-        user.setUsername(normalize(username));
+        user.setUsername(AccountRules.nickname(nickname));
         return toProfile(user);
     }
 
@@ -57,17 +57,23 @@ public class GuestService {
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "TOKEN_INVALID", "Geçersiz oyuncu anahtarı"));
     }
 
-    /** Baştaki/sondaki boşlukları atar ve uzunluğu denetler (" a " gibi adlar geçmesin). */
-    private String normalize(String username) {
-        String name = username == null ? "" : username.trim();
-        if (name.length() < NAME_MIN || name.length() > NAME_MAX) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_USERNAME",
-                    "Kullanıcı adı " + NAME_MIN + "-" + NAME_MAX + " karakter olmalı");
+    /** Misafir ismi: "m" + 8 rakam, alınmamış olana kadar yeniden üretilir. */
+    private String newGuestName() {
+        while (true) {
+            String name = "m" + String.format("%08d", RANDOM.nextInt(100_000_000));
+            if (!userRepository.existsByNameIgnoreCase(name)) {
+                return name;
+            }
         }
-        return name;
     }
 
-    private GuestProfile toProfile(User user) {
-        return new GuestProfile(user.getId(), user.getUsername(), user.isGuest());
+    static GuestResponse toResponse(User user) {
+        return new GuestResponse(user.getId(), user.getName(), user.getUsername(), user.isGuest(),
+                user.getPlayerToken(), user.isMustChangePassword());
+    }
+
+    static GuestProfile toProfile(User user) {
+        return new GuestProfile(user.getId(), user.getName(), user.getUsername(), user.isGuest(),
+                user.getEmail(), user.getAvatarId(), user.isMustChangePassword());
     }
 }

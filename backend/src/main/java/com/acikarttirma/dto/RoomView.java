@@ -21,6 +21,8 @@ public record RoomView(
         boolean privateRoom,
         List<PlayerView> players) {
 
-    public record PlayerView(Long roomPlayerId, Long userId, int seatNumber, String username, int budget) {
+    /** username: nickname. avatarId: 1-30 arası hazır figür. */
+    public record PlayerView(Long roomPlayerId, Long userId, int seatNumber, String username, int budget,
+                             int avatarId) {
     }
 }

@@ -32,7 +32,8 @@ public class GuestController {
     }
 
     /**
-     * Misafir hesabı aç: kullanıcı adı ver, userId ve playerToken al. Ad tekil olmak zorunda değil.
+     * Misafir hesabı aç: nickname ver ({ "username": "..." }), userId, otomatik isim (name) ve playerToken al.
+     * Nickname tekil olmak zorunda değil.
      * IP başına dakikada 10 hesap, aşılırsa 429 RATE_LIMITED.
      */
     @PostMapping
@@ -48,7 +49,7 @@ public class GuestController {
         return guestService.me(token);
     }
 
-    /** Görünen adı değiştir: { "username": "muho" }. Hesap aynı kalır. */
+    /** Nickname'i değiştir: { "username": "muho" }. Hesap aynı kalır. (Yeni yol: PATCH /api/me/nickname) */
     @PatchMapping("/me")
     public GuestProfile rename(@RequestHeader(value = TOKEN_HEADER, required = false) String token,
                                @Valid @RequestBody GuestRequest request) {
